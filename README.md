@@ -30,7 +30,14 @@ The loader:
 3. keeps a rotating archive of recent builds in `ussi_cache/archive/`,
 4. starts a **`ultra` preset** save bundled with a JSON manifest.
 
-Prefer the classic one-liner? Use `saveinstance.luau` directly with your own options — the API is unchanged and fully backward compatible.
+Prefer the classic compact script? **[`install.luau`](install.luau)** is a paste-ready
+single file (multi-mirror fetch + `ultra` settings) in the original style.
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/sasahussein01/UniversalSynSaveInstance/main/install.luau"))()
+```
+
+Or use `saveinstance.luau` directly with your own options — the API is unchanged and fully backward compatible.
 
 ```lua
 local synsaveinstance = assert(loadstring(game:HttpGet(
