@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>v2.0.7-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
+  <code>v2.0.8-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
 </p>
 
 > [!IMPORTANT]
@@ -120,7 +120,7 @@ local Options = {
 
 	-- نسخ الماب الأساسي: بدون أشياء/آثار لاعبين، وشاشة البداية تبقى مخفية
 	RemovePlayerOwnedObjects = true,
-	PlayerGuiToStarterGui = true, -- يحفظ واجهة اللاعب الحية (PlayerGui) تحت StarterGui الحقيقي فتظهر عند النشر
+	GuiCopyMode = "startergui", -- "startergui" (نسخة نظيفة تظهر عند النشر) | "localplayer" (زي الأصل) | "both" (الاتنين)
 	KeepGuiScriptsEnabled = true, -- يخلي سكربتات الواجهة (LocalScripts جوه الـ GUI) شغالة فالأزرار تشتغل
 	DisableLoadingGuis = true,
 	RemoveLoadingGuis = false,
@@ -184,7 +184,7 @@ synsaveinstance({
 | Publish-safe scripts | `DisableScripts` | Keeps every recovered `Source` but saves `Script`/`LocalScript` with `Disabled = true`, so a published copy cannot hang on missing server logic. Aliases: `StaticScripts`, `StripScripts`, `FreezeScripts`. |
 | Loading GUI kept, hidden | `DisableLoadingGuis` | Only real loading/splash `ScreenGui`s (name match, or a button-less static text overlay) are saved with `Enabled = false`, so nothing is deleted and nothing can cover the published map. Menus/HUDs with buttons are never hidden. `RemoveLoadingGuis` still deletes them if you prefer. |
 | Base-map state | `RemovePlayerOwnedObjects` | Skips player-owned map objects and traces: `Model`/`Folder`/`Tool` named after a player (or `Name_...`, `Name's ...`) or carrying an `Owner`/`Player`/`User` attribute that matches a player name or UserId. Avatars were already excluded. |
-| Runtime GUI in published map | `PlayerGuiToStarterGui` | The live `PlayerGui` children (the UI the game built at runtime) are also saved under the real `StarterGui` service, so a published copy shows its menus/HUD instead of stripping them. The `LocalPlayer` copy is kept too. Aliases: `CopyPlayerGuiToStarterGui`, `MovePlayerGuiToStarterGui`, `RuntimeGuiToStarterGui`. |
+| GUI copy mode | `GuiCopyMode` | `"startergui"` (default): live `PlayerGui` screens are saved under the real `StarterGui` once, stale duplicate templates dropped — published map shows its menus. `"localplayer"`: upstream-style, screens stay under the isolated `LocalPlayer` folder only. `"both"`: keep that folder and add a cloned mirror under `StarterGui` for publishing. Aliases: `GuiMode`, `GuiCopy`, `PlayerGuiToStarterGui`/`CopyPlayerGuiToStarterGui`/`MovePlayerGuiToStarterGui`/`RuntimeGuiToStarterGui`. |
 | Working GUI buttons | `KeepGuiScriptsEnabled` | With `DisableScripts` on, client scripts that live inside a GUI (`LocalScript`, or `Script` with `RunContext = Client`) stay enabled, so menus/HUD buttons work in the published copy. Everything else, including hidden loading overlays, stays `Disabled = true`. Aliases: `EnableGuiScripts`, `GuiScriptsEnabled`, `KeepUiScriptsEnabled`. |
 | Non-savable properties | `SaveAsAttributes` | Properties Studio refuses to save/load (`CanSave`/`CanLoad = false`) are kept as `__NotSaveable_*` attributes instead of being dropped. Aliases: `SaveAttributes`, `SaveAsAttrs`. |
 | NotCreatableFix properties | `SavePropsAsAttributesForNotCreatableFixes` | Original-class properties of remapped objects are kept as `__NotCreatableFix_*` attributes. |
@@ -206,7 +206,7 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 | `full` | Practical full capture: every service under `game`, nil instances, not-creatable classes, local-player scripts + GUI, starter player isolation, decompile + manifest. No player objects, no characters. |
 | `ultra` | Maximum-fidelity **binary** (`.rbxl`): everything in `full` plus deep scan, hidden properties kept, bytecode embedding. Official Studio only. |
 | `compatible` | Maximum-fidelity **official XML** (`.rbxlx`): opens in Roblox Studio **and** third-party readers (Rustudio, Rojo, rbx-dom). Larger files, zero format risk. |
-| `map` | **Literal, publish-ready map clone from the base map** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, asset source recovery, README + manifest + output verify. `DisableScripts` keeps every source but disables execution (nothing hangs on publish), `DisableLoadingGuis` hides only genuine loading overlays (never menus/HUDs with buttons), `RemovePlayerOwnedObjects` strips live player plots/pets/traces so you get the original empty-ish map, and `PlayerGuiToStarterGui` mirrors the runtime UI into `StarterGui` (dropping stale templates that duplicate a runtime screen) so the published map shows its menus once, and `KeepGuiScriptsEnabled` leaves GUI client scripts running so the buttons work. `SaveAsAttributes`/`SavePropsAsAttributesForNotCreatableFixes` keep non-serializable properties, and `CaptureAnimations` embeds the actual keyframes of accessible animations (up to 150). No avatars or `Player` objects. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
+| `map` | **Literal, publish-ready map clone from the base map** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, asset source recovery, README + manifest + output verify. `DisableScripts` keeps every source but disables execution (nothing hangs on publish), `DisableLoadingGuis` hides only genuine loading overlays (never menus/HUDs with buttons), `RemovePlayerOwnedObjects` strips live player plots/pets/traces so you get the original empty-ish map, and `GuiCopyMode = "startergui"` mirrors the runtime UI into `StarterGui` (dropping stale templates that duplicate a runtime screen) so the published map shows its menus once, and `KeepGuiScriptsEnabled` leaves GUI client scripts running so the buttons work. `SaveAsAttributes`/`SavePropsAsAttributesForNotCreatableFixes` keep non-serializable properties, and `CaptureAnimations` embeds the actual keyframes of accessible animations (up to 150). No avatars or `Player` objects. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
 | `archive` | Raw literal copy: same as `map` but scripts stay enabled. Use only to inspect/run logic in Studio — publishing it can hang on the game's own loading scripts. Aliases: `raw`, `original`. |
 
 > `ultra` on a large place can be memory-hungry. Set `MaxInstances` as a safety valve, or drop to `full`.
@@ -253,7 +253,7 @@ Sample manifest:
 ```json
 {
   "tool": "UniversalSynSaveInstance",
-  "version": "2.0.7-ultra",
+  "version": "2.0.8-ultra",
   "file": "place MyGame.rbxl",
   "bytes": 41234567,
   "elapsedSeconds": 18.204,

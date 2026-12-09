@@ -4,7 +4,7 @@
 -- https://discord.gg/wx4ThpAsmw
 -- UniversalSynSaveInstance Enhanced Edition
 local TOOL_NAME = "UniversalSynSaveInstance"
-local TOOL_VERSION = "2.0.7-ultra"
+local TOOL_VERSION = "2.0.8-ultra"
 
 local function string_find(s, pattern, init)
 	return string.find(s, pattern, init, true)
@@ -3724,7 +3724,7 @@ end
 --- @field RemoveLoadingGuis boolean -- Skip [ScreenGui]s that look like loading/splash screens: name, or (for button-less overlays) visible text, contains `loading`, `splash`, `please wait` or Arabic loading words. ___Default:___ false
 --- @field DisableLoadingGuis boolean -- Keep only real loading/splash [ScreenGui]s (name match, or a button-less static text overlay) but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Menus/HUDs with buttons are never hidden. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. ___Default:___ false
 --- @field RemovePlayerOwnedObjects boolean -- Copy the base map, not live player state: skip [Model]/[Folder]/[Tool] whose name matches a player, or whose `Owner`/`Player`/`User` attribute matches a player name or UserId, together with their children. Aliases: `RemovePlayerData`, `RemovePlayerTraces`. ___Default:___ false
---- @field PlayerGuiToStarterGui boolean -- Also save the live `PlayerGui` children (runtime UI) as children of the real [StarterGui] service, so a published copy actually shows its menus/HUD. The `LocalPlayer` copy is kept. Aliases: `CopyPlayerGuiToStarterGui`, `MovePlayerGuiToStarterGui`, `RuntimeGuiToStarterGui`. ___Default:___ false
+--- @field GuiCopyMode "startergui" | "localplayer" | "both" -- How runtime GUI (`PlayerGui`) is saved. `"startergui"` (default): the live screens are saved under the real [StarterGui] once (stale duplicate templates dropped) so a published copy shows its menus, and the local-player slot is left empty. `"localplayer"`: upstream-style, screens stay under the isolated `LocalPlayer` folder only (inert when published). `"both"`: keep the `LocalPlayer` copy and add a cloned mirror under [StarterGui] for publishing. Aliases: `GuiMode`, `GuiCopy`, `PlayerGuiToStarterGui` (`true` = startergui), `CopyPlayerGuiToStarterGui`, `MovePlayerGuiToStarterGui`, `RuntimeGuiToStarterGui`. ___Default:___ "startergui"
 --- @field KeepGuiScriptsEnabled boolean -- When `DisableScripts` is on, keep `LocalScript`s (and `Script`s with `RunContext = Client`) that live inside a GUI (`StarterGui`, `PlayerGui`, `ScreenGui`, ...) enabled so menus/HUD buttons still work. Scripts inside hidden loading overlays and everywhere else stay `Disabled = true`. Aliases: `EnableGuiScripts`, `GuiScriptsEnabled`, `KeepUiScriptsEnabled`. ___Default:___ false
 --- @field SaveAsAttributes boolean -- Properties Studio cannot save or load (`CanSave`/`CanLoad = false`, e.g. hidden/non-scriptable ones) are stored as instance attributes prefixed `__NotSaveable_` instead of being dropped. Aliases: `SaveAttributes`, `SaveAsAttrs`. ___Default:___ false
 --- @field SavePropsAsAttributesForNotCreatableFixes boolean -- Same idea for objects remapped by `NotCreatableFixes`: their original-class properties are stored as attributes prefixed `__NotCreatableFix_`. Alias: `SaveNotCreatablePropsAsAttributes`. ___Default:___ false
@@ -3978,7 +3978,7 @@ local function synsaveinstance(...)
 		RemoveLoadingGuis = false, -- Enhanced: drop loading/splash ScreenGuis
 		DisableLoadingGuis = false, -- Enhanced: keep loading ScreenGuis but save them with Enabled = false
 		RemovePlayerOwnedObjects = false, -- Enhanced: skip player-owned map objects (player-named folders/models, Owner attributes)
-		PlayerGuiToStarterGui = false, -- Enhanced: mirror runtime PlayerGui UI under the real StarterGui (publish-ready maps show their menus)
+		GuiCopyMode = "startergui", -- Enhanced: "startergui" clean publish copy | "localplayer" upstream-style | "both" keep original + cloned StarterGui mirror
 		KeepGuiScriptsEnabled = false, -- Enhanced: keep client scripts inside GUIs enabled so buttons work; all other scripts stay Disabled
 		DeepScan = false,
 		Manifest = false,
@@ -4103,9 +4103,12 @@ local function synsaveinstance(...)
 			HideLoadingScreens = "DisableLoadingGuis",
 			DisableLoadingScreens = "DisableLoadingGuis",
 			RemovePlayerData = "RemovePlayerOwnedObjects",
-			CopyPlayerGuiToStarterGui = "PlayerGuiToStarterGui",
-			MovePlayerGuiToStarterGui = "PlayerGuiToStarterGui",
-			RuntimeGuiToStarterGui = "PlayerGuiToStarterGui",
+			GuiMode = "GuiCopyMode",
+			GuiCopy = "GuiCopyMode",
+			PlayerGuiToStarterGui = "GuiCopyMode",
+			CopyPlayerGuiToStarterGui = "GuiCopyMode",
+			MovePlayerGuiToStarterGui = "GuiCopyMode",
+			RuntimeGuiToStarterGui = "GuiCopyMode",
 			EnableGuiScripts = "KeepGuiScriptsEnabled",
 			GuiScriptsEnabled = "KeepGuiScriptsEnabled",
 			KeepUiScriptsEnabled = "KeepGuiScriptsEnabled",
@@ -4358,6 +4361,7 @@ local function synsaveinstance(...)
 				Decompile = true,
 			},
 			archive = {
+				GuiCopyMode = "localplayer", -- upstream-style: screens stay under LocalPlayer only
 				-- Raw literal copy: like `map`, but scripts stay enabled. Studio-only:
 				-- publishing it can hang on the game's own loading screen because
 				-- server-only scripts are never sent to a client executor.
@@ -4413,7 +4417,7 @@ local function synsaveinstance(...)
 				DisableScripts = true,
 				DisableLoadingGuis = true,
 				RemovePlayerOwnedObjects = true,
-				PlayerGuiToStarterGui = true,
+				GuiCopyMode = "startergui",
 				KeepGuiScriptsEnabled = true,
 				ReadMe = true,
 				Manifest = true,
@@ -4690,6 +4694,7 @@ local function synsaveinstance(...)
 	local SharedBinaryStrings = OPTIONS.SharedBinaryStrings
 	local DisableScripts = OPTIONS.DisableScripts
 	local KeepGuiScriptsEnabled = OPTIONS.KeepGuiScriptsEnabled
+	local GuiMirrorClones, GuiMirrorRoots = {}, {}
 	local RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis
 	local DisableLoadingGuis = OPTIONS.DisableLoadingGuis
 	local RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects
@@ -5902,9 +5907,9 @@ local function synsaveinstance(...)
 			-- Text-based detection only for static overlays: any button, text box or
 			-- scrolling frame means this is real UI (menu, HUD, shop), never hidden.
 			local parent = gui.Parent
-			local inGuiContainer = false
+			local inGuiContainer = GuiMirrorRoots[gui] == true
 			if parent then
-				inGuiContainer = parent:IsA("BasePlayerGui") or parent:IsA("CoreGui") or parent:IsA("StarterGui")
+				inGuiContainer = inGuiContainer or parent:IsA("BasePlayerGui") or parent:IsA("CoreGui") or parent:IsA("StarterGui")
 			end
 			if not inGuiContainer then
 				return false
@@ -5972,7 +5977,7 @@ local function synsaveinstance(...)
 								if LoadingGuiMarked[node] then
 									break
 								end
-								if node:IsA("BasePlayerGui") or node:IsA("StarterGui") or node:IsA("CoreGui") or node:IsA("LayerCollector") then
+								if GuiMirrorRoots[node] or node:IsA("BasePlayerGui") or node:IsA("StarterGui") or node:IsA("CoreGui") or node:IsA("LayerCollector") then
 									keepEnabled = true
 									break
 								end
@@ -6783,7 +6788,27 @@ local function synsaveinstance(...)
 			end
 		end
 
-		if OPTIONS.PlayerGuiToStarterGui then
+		-- GUI destination: "startergui" moves the live screens into StarterGui
+		-- (clean, publish-ready), "localplayer" keeps the upstream structure and
+		-- "both" keeps it and adds a cloned mirror to StarterGui.
+		local guiCopyMode = OPTIONS.GuiCopyMode
+		if guiCopyMode == true then
+			guiCopyMode = "startergui"
+		elseif guiCopyMode == false then
+			guiCopyMode = "localplayer"
+		end
+		guiCopyMode = string.lower(tostring(guiCopyMode or "startergui"))
+		if guiCopyMode == "gui" or guiCopyMode == "starter" or guiCopyMode == "publish" then
+			guiCopyMode = "startergui"
+		elseif guiCopyMode == "local" or guiCopyMode == "upstream" then
+			guiCopyMode = "localplayer"
+		elseif guiCopyMode == "dual" or guiCopyMode == "all" then
+			guiCopyMode = "both"
+		elseif guiCopyMode ~= "startergui" and guiCopyMode ~= "localplayer" and guiCopyMode ~= "both" then
+			guiCopyMode = "startergui"
+		end
+
+		if guiCopyMode ~= "localplayer" then
 			pcall(function()
 				local LocalPlayer = service.Players.LocalPlayer
 				local PlayerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
@@ -6804,7 +6829,20 @@ local function synsaveinstance(...)
 						end
 					end
 					for _, child in ipairs(runtimeChildren) do
-						children[#children + 1] = child
+						if guiCopyMode == "both" then
+							local okClone, copy = pcall(function()
+								return child:Clone()
+							end)
+							if okClone and typeof(copy) == "Instance" then
+								GuiMirrorClones[#GuiMirrorClones + 1] = copy
+								GuiMirrorRoots[copy] = true
+								children[#children + 1] = copy
+							else
+								children[#children + 1] = child
+							end
+						else
+							children[#children + 1] = child
+						end
 					end
 					local existing = InstancesOverrides[StarterGui]
 					if existing then
@@ -7190,6 +7228,16 @@ local function synsaveinstance(...)
 		local chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
 
 		attributeRefOfHandle = nil
+
+		if #GuiMirrorClones > 0 then
+			for _, clone in ipairs(GuiMirrorClones) do
+				pcall(function()
+					clone:Destroy()
+				end)
+			end
+			table.clear(GuiMirrorClones)
+			table.clear(GuiMirrorRoots)
+		end
 
 		if OPTIONS.ReadMe then
 			stampElapsed(chunks, os.clock() - elapse_t)
@@ -8060,7 +8108,7 @@ local function synsaveinstance(...)
 				RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis and true or false,
 				DisableLoadingGuis = OPTIONS.DisableLoadingGuis and true or false,
 				RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects and true or false,
-				PlayerGuiToStarterGui = OPTIONS.PlayerGuiToStarterGui and true or false,
+				GuiCopyMode = tostring(OPTIONS.GuiCopyMode or "startergui"),
 				KeepGuiScriptsEnabled = OPTIONS.KeepGuiScriptsEnabled and true or false,
 			},
 		}

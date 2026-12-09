@@ -1,5 +1,5 @@
 --[[
-	UniversalSynSaveInstance — Enhanced Loader (v2.0.7)
+	UniversalSynSaveInstance — Enhanced Loader (v2.0.8)
 	https://github.com/sasahussein01/UniversalSynSaveInstance
 
 	Loads the enhanced `saveinstance.luau` from the repository (with mirror
@@ -279,6 +279,7 @@ local Presets = {
 		Decompile = true,
 	},
 	archive = {
+		GuiCopyMode = "localplayer", -- upstream-style raw copy
 		-- Raw literal copy: like `map`, but scripts stay enabled. Studio-only;
 		-- publishing it can hang on the game's own loading screen.
 		mode = "full",
@@ -328,7 +329,7 @@ local Presets = {
 		DisableScripts = true,
 		DisableLoadingGuis = true,
 		RemovePlayerOwnedObjects = true,
-		PlayerGuiToStarterGui = true,
+		GuiCopyMode = "startergui", -- "startergui" clean publish UI | "localplayer" upstream-style | "both"
 		KeepGuiScriptsEnabled = true,
 		SaveCompilationErrors = true,
 		SaveAsAttributes = true,
@@ -381,7 +382,7 @@ local function buildOptions(preset, overrides)
 end
 
 local LoaderAPI = {
-	version = "2.0.7-ultra",
+	version = "2.0.8-ultra",
 	origin = originOrError,
 	presets = Presets,
 	buildOptions = buildOptions,
