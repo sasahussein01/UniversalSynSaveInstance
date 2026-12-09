@@ -255,7 +255,22 @@ local Presets = {
 		DeepScan = true,
 		IgnoreDefaultProperties = false,
 		IgnoreSpecialProperties = false,
-		SharedBinaryStrings = true,
+		SaveBytecode = true,
+		Manifest = true,
+		Decompile = true,
+	},
+	compatible = {
+		-- Official XML output: opens in Studio and in third-party readers.
+		Binary = false,
+		CompressionMode = false,
+		NilInstances = true,
+		SaveNotCreatable = true,
+		IsolatePlayers = true,
+		IsolateStarterPlayer = true,
+		SavePlayerCharacters = true,
+		DeepScan = true,
+		IgnoreDefaultProperties = false,
+		IgnoreSpecialProperties = false,
 		SaveBytecode = true,
 		Manifest = true,
 		Decompile = true,
@@ -279,12 +294,12 @@ local function buildOptions(preset, overrides)
 end
 
 local LoaderAPI = {
-	version = "2.0.0-ultra",
+	version = "2.0.1-ultra",
 	origin = originOrError,
 	presets = Presets,
 	buildOptions = buildOptions,
 	run = function(options)
-		return synsaveinstance(options or buildOptions("full"))
+		return synsaveinstance(options or buildOptions("compatible"))
 	end,
 }
 
@@ -294,12 +309,14 @@ env.USSI_Loader = LoaderAPI
 -- ---------------------------------------------------------------------------
 -- Save settings (Enhanced Edition defaults)
 -- ---------------------------------------------------------------------------
-local Options = buildOptions("ultra", {
+-- `compatible` = official XML, maximum fidelity. Use "ultra" for smaller
+-- binary output when you only open the file in official Roblox Studio.
+local Options = buildOptions("compatible", {
 	-- Output
-	Binary = true,
-	CompressionMode = "zstd",
+	Binary = false, -- XML opens everywhere (Rustudio, Rojo, ...); set true with Preset="ultra" for rbxl
+	CompressionMode = false, -- XML is not compressed; ignored for XML
 	CompressionLevel = 9,
-	FilePath = false, -- set e.g. "MyPlace.rbxl" to force a name
+	FilePath = false, -- set e.g. "MyPlace.rbxlx" to force a name
 	Manifest = true, -- writes <file>.manifest.json beside the save
 
 	-- Scripts
@@ -313,16 +330,16 @@ local Options = buildOptions("ultra", {
 	AntiIdle = true,
 
 	-- Reliability
-	-- SafeMode disconnects you from the game while saving (best stability).
-	SafeMode = false,
+	SafeMode = false, -- true = disconnects you from the game (best stability)
 	VerboseLog = false, -- true -> ussi_cache/saveinstance_last.log
+	VerifyOutput = true, -- size check after writing (needs getfilesize)
 
 	-- Safety valve: abort cleanly instead of OOM-ing on huge places.
 	MaxInstances = false,
 
 	-- Live progress events, e.g.:
-	-- OnProgress = function(info) print(info.stage, info.fraction, info.bytes) end,
+	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 })
 
-log(("starting save (preset=ultra, origin=%s)"):format(tostring(originOrError)))
+log(("starting save (preset=compatible, origin=%s)"):format(tostring(originOrError)))
 synsaveinstance(Options)

@@ -43,14 +43,13 @@ end
 local synsaveinstance = assert(fn, "Failed to load " .. Params.USSI)()
 
 local Options = {
-	-- أقوى نسخة كاملة: NilInstances + NotCreatable + Hidden props + Bytecode
-	Preset = "ultra", -- "minimal" | "scripts" | "full" | "ultra"
+	-- نسخة كاملة ومتوافقة: XML رسمي يفتح في Studio وRustudio وكل قارئ
+	Preset = "compatible", -- "compatible" | "ultra" (rbxl أصغر، لـ Studio الرسمي) | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
-	-- الإخراج
-	Binary = true,
-	CompressionMode = "zstd",
-	CompressionLevel = 9,
+	-- الإخراج (XML رسمي غير مضغوط = أعلى توافق)
+	Binary = false,
+	CompressionMode = false,
 
 	-- السكربتات
 	Decompile = true,
@@ -62,11 +61,12 @@ local Options = {
 	ReadMe = true,
 	SafeMode = false, -- true = يقطع اتصالك باللعبة أثناء الحفظ (أعلى ثبات)
 	VerboseLog = false, -- true = سجل في ussi_cache/saveinstance_last.log
+	VerifyOutput = true, -- فحص حجم الملف بعد الكتابة (يكشف تلف appendfile الصامت)
 
 	-- صمام أمان ضد نفاد الذاكرة (ارفع الرقم أو احذفه للأماكن الضخمة)
 	-- MaxInstances = 250000,
 
 	-- تابع التقدم لحظياً:
-	-- OnProgress = function(info) print(info.stage, info.fraction, info.bytes) end,
+	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 }
 synsaveinstance(Options)

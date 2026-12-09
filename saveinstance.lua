@@ -4,7 +4,7 @@
 -- https://discord.gg/wx4ThpAsmw
 -- UniversalSynSaveInstance Enhanced Edition
 local TOOL_NAME = "UniversalSynSaveInstance"
-local TOOL_VERSION = "2.0.0-ultra"
+local TOOL_VERSION = "2.0.1-ultra"
 
 local function string_find(s, pattern, init)
 	return string.find(s, pattern, init, true)
@@ -3738,16 +3738,17 @@ end
 --- @field IgnorePropertiesOfNotScriptsOnScriptsMode boolean -- Only in `scripts` mode: save properties for [LuaSourceContainer]s and skip properties for all other objects. This does nothing in other modes. ___Default:___ false
 --- @field IgnoreDefaultPlayerScripts boolean -- Skip Roblox's default player scripts (`PlayerModule`, `BubbleChat`, `ChatScript`, `PlayerScriptsLoader`, `RbxCharacterSounds`). This can stop some executors from crashing during decompile. ___Default:___ false
 --- @field SaveCacheInterval number -- How much XML data the script holds in memory while saving. Lower values update the status more often but are slower. This does not write to disk. When `KillAllScripts` is on, this also sets the script timeout between 20 and 30 seconds. ___Default:___ 0x1600 * 10
---- @field SharedBinaryStrings boolean -- Store the same binary data (meshes, images, ...) only once in the file. This makes saves with repeated data smaller. Files with all unique data can get slightly bigger. This is not an official Roblox format, but Studio can still open the file. ___Default:___ false
+--- @field SharedBinaryStrings boolean -- Store the same binary data (meshes, images, ...) only once in the file. This makes saves with repeated data smaller. Files with all unique data can get slightly bigger. **WARNING:** this is not an official Roblox format - some third-party readers (e.g. Rustudio) reject it with type-mismatch errors; official Studio opens it. Prefer the `compatible` preset for third-party editors. ___Default:___ false
 --- @field TreatUnionsAsParts boolean -- Change all [PartOperation]s (unions and intersections) into [Part]s. **RISKY:** you lose the merged shape, but executors that cannot read unions will still show visible parts. ___Default:___ false
 --- @field ShutdownWhenDone boolean -- Close the game after a successful save. ___Default:___ false
---- @field Preset string | false -- **Enhanced Edition:** apply a capture preset before your explicit options (explicit options always win). `minimal` (fastest), `scripts` (scripts only), `full` (everything practical), `ultra` (maximum fidelity: nil instances, not-creatable classes, hidden properties, shared binary strings, bytecode). Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`. ___Default:___ false
+--- @field Preset string | false -- **Enhanced Edition:** apply a capture preset before your explicit options (explicit options always win). `minimal` (fastest), `scripts` (scripts only), `full` (everything practical), `ultra` (maximum fidelity binary), `compatible` (official XML with maximum fidelity; opens in Studio and third-party readers like Rustudio/Rojo). Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`, `safe`/`xml` = `compatible`. ___Default:___ false
 --- @field DeepScan boolean -- **Enhanced Edition:** turn on `NilInstances`, `SaveNotCreatable` and `IsolateStarterPlayer`, and stop skipping hidden properties. ___Default:___ false
 --- @field Manifest boolean -- **Enhanced Edition:** after a successful file save, write `<file>.manifest.json` next to it with size, timing, place info, counts and effective capture options. ___Default:___ false
 --- @field OnProgress ((info: {stage: string, fraction: number?, bytes: number, detail: string?, elapsed: number}) -> ()) | false -- **Enhanced Edition:** called on progress events (`start`, `serializing`, `writing`, `manifest`, `done`, `error`). Invoked inside `pcall`, so a failing callback never breaks the save. ___Default:___ false
 --- @field VerboseLog boolean -- **Enhanced Edition:** write a timestamped run log to `LogFolder .. "saveinstance_last.log"`. ___Default:___ false
 --- @field LogFolder string -- **Enhanced Edition:** folder used by `VerboseLog`. ___Default:___ "ussi_cache/"
 --- @field MaxInstances number | false -- **Enhanced Edition:** hard cap on collected instances. The save stops with a clear error instead of silently running out of memory. ___Default:___ false
+--- @field VerifyOutput boolean -- **Enhanced Edition:** when the executor exposes `getfilesize`, compare the written file size with the produced bytes and warn on mismatch (catches silent `appendfile` corruption). ___Default:___ true
 --- @field __DEBUG_MODE boolean | ((...any) -> ()) -- Print debug warnings for unusual cases. If you pass a function, the script uses it instead of `warn`. ___Default:___ false
 
 --- @interface OptionsAliases
@@ -3934,13 +3935,14 @@ local function synsaveinstance(...)
 		AntiIdle = true,
 
 		-- * Enhanced Edition: capture presets & instrumentation
-		Preset = false, -- "minimal" | "scripts" | "full" | "ultra"
+		Preset = false, -- "minimal" | "scripts" | "full" | "ultra" | "compatible"
 		DeepScan = false,
 		Manifest = false,
 		VerboseLog = false,
 		LogFolder = "ussi_cache/",
 		OnProgress = false,
 		MaxInstances = false,
+		VerifyOutput = true,
 
 		Anonymous = false,
 		ReadMe = true,
@@ -4270,7 +4272,22 @@ local function synsaveinstance(...)
 				DeepScan = true,
 				IgnoreDefaultProperties = false,
 				IgnoreSpecialProperties = false,
-				SharedBinaryStrings = true,
+				SaveBytecode = true,
+				Manifest = true,
+				Decompile = true,
+			},
+			compatible = {
+				-- Official XML output: opens in Studio and third-party readers (Rustudio, Rojo, ...)
+				Binary = false,
+				CompressionMode = false,
+				NilInstances = true,
+				SaveNotCreatable = true,
+				IsolatePlayers = true,
+				IsolateStarterPlayer = true,
+				SavePlayerCharacters = true,
+				DeepScan = true,
+				IgnoreDefaultProperties = false,
+				IgnoreSpecialProperties = false,
 				SaveBytecode = true,
 				Manifest = true,
 				Decompile = true,
@@ -4282,6 +4299,8 @@ local function synsaveinstance(...)
 			everything = "ultra",
 			balanced = "full",
 			default = "full",
+			safe = "compatible",
+			xml = "compatible",
 		}
 
 		local presetName = OPTIONS.Preset
@@ -4341,6 +4360,15 @@ local function synsaveinstance(...)
 			return
 		end
 		LastProgressAt = os.clock()
+		local elapsed = os.clock() - LogStart
+		local rate, eta
+		if type(fraction) == "number" and fraction > 0 then
+			local safeElapsed = math.max(elapsed, 0.001)
+			rate = math.floor(fraction * totalsize / safeElapsed)
+			if fraction < 1 then
+				eta = math.floor(safeElapsed * (1 - fraction) / fraction)
+			end
+		end
 		pcall(OnProgress, {
 			tool = TOOL_NAME,
 			version = TOOL_VERSION,
@@ -4348,7 +4376,9 @@ local function synsaveinstance(...)
 			fraction = fraction,
 			bytes = totalsize,
 			detail = detail,
-			elapsed = os.clock() - LogStart,
+			elapsed = elapsed,
+			rate = rate,
+			eta = eta,
 		})
 	end
 
@@ -7457,6 +7487,18 @@ local function synsaveinstance(...)
 
 	if not ok then
 		return error(err, 2)
+	end
+
+	if OPTIONS.VerifyOutput and not (CopyToClipboard or Callback) and writefile and getfilesize then
+		local okSize, fileSize = pcall(getfilesize, placename)
+		if okSize and type(fileSize) == "number" and fileSize ~= totalsize then
+			warn(("[USSI] Output verify failed: expected %d bytes, file has %d"):format(totalsize, fileSize))
+			logEvent("verify failed: expected " .. totalsize .. " got " .. fileSize)
+			emitProgress("verify", 0, "size mismatch")
+		else
+			logEvent("verify ok: " .. tostring(fileSize or totalsize) .. " bytes")
+			emitProgress("verify", 1, "size ok")
+		end
 	end
 
 	if OPTIONS.Manifest and not (CopyToClipboard or Callback) and writefile then

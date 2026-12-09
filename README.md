@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>v2.0.0-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
+  <code>v2.0.1-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
 </p>
 
 > [!IMPORTANT]
@@ -61,6 +61,8 @@ synsaveinstance({
 | Live progress | `OnProgress` | Callback receiving `{stage, fraction, bytes, detail, elapsed}` events: `start`, `serializing`, `writing`, `manifest`, `done`, `error`. Always invoked through `pcall`. |
 | Run log | `VerboseLog`, `LogFolder` | Timestamped log written to `ussi_cache/saveinstance_last.log`. |
 | Memory guard | `MaxInstances` | Aborts with a clear error instead of running out of memory on huge places. |
+| Output verify | `VerifyOutput` | Post-write size check via `getfilesize` — catches silent `appendfile` corruption. Default on. |
+| Progress ETA | `OnProgress` | Events also carry `rate` (bytes/s) and `eta` (seconds). |
 | Aliases | — | `Quality`/`CaptureMode` → `Preset`, `ProgressCallback` → `OnProgress`, `WriteManifest` → `Manifest`, `Log` → `VerboseLog`, `InstanceLimit` → `MaxInstances`, plus inverse `NoManifest`/`NoLog`. |
 
 Everything from the original API keeps working: modes, decompilation, bytecode embedding, nil instances, not-creatable fixes, player isolation, clipboard/callback targets, XML/binary output, compression and every legacy alias.
@@ -72,9 +74,13 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 | `minimal` | Binary, no decompile, no README. Fast structural dump. |
 | `scripts` | Scripts-only traversal with player isolation — ideal for source archives. |
 | `full` | Practical full capture: nil instances, not-creatable classes, players, characters, starter player isolation, decompile + manifest. |
-| `ultra` | Maximum fidelity: everything in `full` plus deep scan, hidden properties kept, shared binary strings, bytecode embedding. |
+| `ultra` | Maximum-fidelity **binary**: everything in `full` plus deep scan, hidden properties kept, bytecode embedding. |
+| `compatible` | Maximum-fidelity **official XML** (`.rbxlx`): opens in Roblox Studio **and** third-party readers (Rustudio, Rojo, rbx-dom). Larger files, zero format risk. |
 
 > `ultra` on a large place can be memory-hungry. Set `MaxInstances` as a safety valve, or drop to `full`.
+> Opening in a third-party editor (e.g. **Rustudio**)? Use `compatible`. The loader does by default.
+> Avoid `SharedBinaryStrings = true`: it is a non-official encoding and third-party readers reject it with
+> `Type mismatch ... should be SharedString`. Official Studio opens it; `compatible` does not need it.
 
 ## Progress + manifest example
 

@@ -7,10 +7,11 @@ optional; defaults below match the Enhanced Edition.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `Preset` | string \| false | false | Applies a capture preset before explicit options. Values: `minimal`, `scripts`, `full`, `ultra`. Aliases: `max`/`maximum`/`everything` → `ultra`; `balanced`/`default` → `full`. |
+| `Preset` | string \| false | false | Applies a capture preset before explicit options. Values: `minimal`, `scripts`, `full`, `ultra` (max-fidelity binary), `compatible` (max-fidelity official XML, opens in third-party readers). Aliases: `max`/`maximum`/`everything` → `ultra`; `balanced`/`default` → `full`; `safe`/`xml` → `compatible`. |
 | `DeepScan` | boolean | false | Enables `NilInstances`, `SaveNotCreatable`, `IsolateStarterPlayer` and keeps hidden properties (`IgnoreSpecialProperties = false`). |
 | `Manifest` | boolean | false | Writes `<output>.manifest.json` next to the saved file (file saves only). |
-| `OnProgress` | function \| false | false | Receives `{tool, version, stage, fraction?, bytes, detail?, elapsed}`. Stages: `start`, `serializing`, `writing`, `manifest`, `done`, `error`. Called inside `pcall`. |
+| `VerifyOutput` | boolean | true | After writing, compares the file size with produced bytes via `getfilesize` and warns on mismatch. |
+| `OnProgress` | function \| false | false | Receives `{tool, version, stage, fraction?, bytes, detail?, elapsed, rate?, eta?}`. Stages: `start`, `serializing`, `writing`, `verify`, `manifest`, `done`, `error`. Called inside `pcall`. |
 | `VerboseLog` | boolean | false | Writes a timestamped log to `LogFolder .. "saveinstance_last.log"`. |
 | `LogFolder` | string | `"ussi_cache/"` | Folder for the verbose log. |
 | `MaxInstances` | number \| false | false | Hard cap on collected instances; the save aborts with a clear error when exceeded. |
@@ -34,7 +35,7 @@ inverse aliases `NoManifest`, `NoLog` (setting them to `true` disables the targe
 | `AvoidFileOverwrite` | boolean | true | Suffix `(1)`, `(2)`… instead of overwriting when `FilePath` is unset. |
 | `UnderscoreFileNames` | boolean | false | Spaces → underscores in auto names. |
 | `AlternativeWritefile` | boolean | true | Append in ~4 MB segments instead of one huge `writefile`; silent corruption probe included. |
-| `SharedBinaryStrings` | boolean | false | De-duplicate identical binary payloads. |
+| `SharedBinaryStrings` | boolean | false | De-duplicate identical binary payloads. **Non-official encoding:** some third-party readers (Rustudio) reject it (`should be SharedString`). Official Studio opens it. Prefer `Preset = "compatible"`. |
 
 ## Scripts
 
