@@ -1,4 +1,4 @@
--- UniversalSynSaveInstance - Enhanced paste installer
+-- UniversalSynSaveInstance - Executor Script (paste & run)
 -- Repo: https://github.com/sasahussein01/UniversalSynSaveInstance
 -- Credit (license): UniversalSynSaveInstance https://discord.gg/wx4ThpAsmw
 
@@ -12,19 +12,30 @@ local Params = {
 }
 local Cache = Params.USSI_FOLDER .. Params.USSI .. Params.Extension
 
+local function notify(title, text)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = title,
+			Text = text,
+			Duration = 6,
+			Icon = "rbxassetid://9072920609",
+		})
+	end)
+end
+
 local function fetch(url)
 	local ok, src = pcall(game.HttpGet, game, url .. Params.USSI .. Params.Extension, true)
 	if ok and src and src ~= "" then
 		local fn = loadstring(src, Params.USSI)
 		if fn then
-			return fn, src
+			return fn, src, url
 		end
 	end
 end
 
-local fn, src
+local fn, src, origin
 for _, url in ipairs({ Params.RepoURL, Params.BackupURL, Params.FallbackURL }) do
-	fn, src = fetch(url)
+	fn, src, origin = fetch(url)
 	if fn then
 		break
 	end
@@ -37,10 +48,19 @@ if fn then
 	end)
 else
 	local ok, cached = pcall(readfile, Cache)
-	fn = ok and cached and cached ~= "" and loadstring(cached, Params.USSI)
+	if ok and cached and cached ~= "" then
+		fn = loadstring(cached, Params.USSI)
+		origin = "cache"
+	end
 end
 
-local synsaveinstance = assert(fn, "Failed to load " .. Params.USSI)()
+if not fn then
+	notify("SAVEINSTANCE ERROR", "Failed to load - check F9 console")
+	error("Failed to load " .. Params.USSI, 0)
+end
+
+print("[USSI] core loaded from " .. tostring(origin))
+local synsaveinstance = fn()
 
 local Options = {
 	-- نسخة كاملة ومتوافقة: XML رسمي يفتح في Studio وRustudio وكل قارئ
@@ -69,4 +89,6 @@ local Options = {
 	-- تابع التقدم لحظياً:
 	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 }
+
+notify("USSI", "Saving... (compatible preset)")
 synsaveinstance(Options)

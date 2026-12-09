@@ -28,13 +28,108 @@ The loader:
 1. fetches the latest `saveinstance.luau` from this repo (jsDelivr + original Codeberg mirrors as fallback),
 2. retries with backoff and falls back to the last cached build when networking fails,
 3. keeps a rotating archive of recent builds in `ussi_cache/archive/`,
-4. starts a **`ultra` preset** save bundled with a JSON manifest.
+4. starts a **`compatible` (official XML)** preset save bundled with a JSON manifest.
 
-Prefer the classic compact script? **[`install.luau`](install.luau)** is a paste-ready
-single file (multi-mirror fetch + `ultra` settings) in the original style.
+## Executor script (copy & run)
+
+Paste this whole block into your executor. GitHub renders a **Copy** button at the
+top-right of the block; the same file lives at [`executor.luau`](executor.luau).
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/sasahussein01/UniversalSynSaveInstance/main/install.luau"))()
+-- UniversalSynSaveInstance - Executor Script (paste & run)
+-- Repo: https://github.com/sasahussein01/UniversalSynSaveInstance
+-- Credit (license): UniversalSynSaveInstance https://discord.gg/wx4ThpAsmw
+
+local Params = {
+	RepoURL = "https://raw.githubusercontent.com/sasahussein01/UniversalSynSaveInstance/main/",
+	BackupURL = "https://cdn.jsdelivr.net/gh/sasahussein01/UniversalSynSaveInstance@main/",
+	FallbackURL = "https://codeberg.org/phoriah/UniversalSynSaveInstance/raw/branch/main/",
+	USSI = "saveinstance",
+	Extension = ".luau",
+	USSI_FOLDER = "ussi_cache/",
+}
+local Cache = Params.USSI_FOLDER .. Params.USSI .. Params.Extension
+
+local function notify(title, text)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = title,
+			Text = text,
+			Duration = 6,
+			Icon = "rbxassetid://9072920609",
+		})
+	end)
+end
+
+local function fetch(url)
+	local ok, src = pcall(game.HttpGet, game, url .. Params.USSI .. Params.Extension, true)
+	if ok and src and src ~= "" then
+		local fn = loadstring(src, Params.USSI)
+		if fn then
+			return fn, src, url
+		end
+	end
+end
+
+local fn, src, origin
+for _, url in ipairs({ Params.RepoURL, Params.BackupURL, Params.FallbackURL }) do
+	fn, src, origin = fetch(url)
+	if fn then
+		break
+	end
+end
+
+if fn then
+	task.spawn(function()
+		pcall(makefolder, Params.USSI_FOLDER)
+		pcall(writefile, Cache, src)
+	end)
+else
+	local ok, cached = pcall(readfile, Cache)
+	if ok and cached and cached ~= "" then
+		fn = loadstring(cached, Params.USSI)
+		origin = "cache"
+	end
+end
+
+if not fn then
+	notify("SAVEINSTANCE ERROR", "Failed to load - check F9 console")
+	error("Failed to load " .. Params.USSI, 0)
+end
+
+print("[USSI] core loaded from " .. tostring(origin))
+local synsaveinstance = fn()
+
+local Options = {
+	-- نسخة كاملة ومتوافقة: XML رسمي يفتح في Studio وRustudio وكل قارئ
+	Preset = "compatible", -- "compatible" | "ultra" (rbxl أصغر، لـ Studio الرسمي) | "full" | "scripts" | "minimal"
+	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
+
+	-- الإخراج (XML رسمي غير مضغوط = أعلى توافق)
+	Binary = false,
+	CompressionMode = false,
+
+	-- السكربتات
+	Decompile = true,
+	DecompileTimeout = 15,
+	SaveBytecode = true,
+
+	-- الواجهة والثبات
+	ShowStatus = true,
+	ReadMe = true,
+	SafeMode = false, -- true = يقطع اتصالك باللعبة أثناء الحفظ (أعلى ثبات)
+	VerboseLog = false, -- true = سجل في ussi_cache/saveinstance_last.log
+	VerifyOutput = true, -- فحص حجم الملف بعد الكتابة (يكشف تلف appendfile الصامت)
+
+	-- صمام أمان ضد نفاد الذاكرة (ارفع الرقم أو احذفه للأماكن الضخمة)
+	-- MaxInstances = 250000,
+
+	-- تابع التقدم لحظياً:
+	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
+}
+
+notify("USSI", "Saving... (compatible preset)")
+synsaveinstance(Options)
 ```
 
 Or use `saveinstance.luau` directly with your own options — the API is unchanged and fully backward compatible.
@@ -133,6 +228,7 @@ Sample manifest:
 saveinstance.luau   Enhanced core (canonical build)
 saveinstance.lua    Lua-flavoured build of the same core
 loader.luau         Hardened bootstrap/one-command entry point
+executor.luau       Paste-ready executor script (copy from README)
 docs/OPTIONS.md     Full option reference
 examples/           Ready-to-run recipes
 tests/smoke.luau    In-executor smoke test (no Roblox Studio required)
