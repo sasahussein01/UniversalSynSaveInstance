@@ -1,5 +1,5 @@
 --[[
-	UniversalSynSaveInstance — Enhanced Loader (v2.0.2)
+	UniversalSynSaveInstance — Enhanced Loader (v2.0.3)
 	https://github.com/sasahussein01/UniversalSynSaveInstance
 
 	Loads the enhanced `saveinstance.luau` from the repository (with mirror
@@ -278,8 +278,9 @@ local Presets = {
 		Manifest = true,
 		Decompile = true,
 	},
-	map = {
-		-- Literal map clone: whole game, official XML, every script, no players/characters.
+	archive = {
+		-- Raw literal copy: like `map`, but scripts stay enabled. Studio-only;
+		-- publishing it can hang on the game's own loading screen.
 		mode = "full",
 		Binary = false,
 		CompressionMode = false,
@@ -301,6 +302,33 @@ local Presets = {
 		Manifest = true,
 		VerifyOutput = true,
 	},
+	map = {
+		-- Literal, publish-ready map clone: whole game, official XML, every
+		-- script source kept but disabled, loading screens removed,
+		-- no player objects/characters.
+		mode = "full",
+		Binary = false,
+		CompressionMode = false,
+		NilInstances = true,
+		SaveNotCreatable = true,
+		IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+		IsolateLocalPlayer = true,
+		IsolateStarterPlayer = true,
+		SavePlayerCharacters = false,
+		DeepScan = true,
+		IgnoreDefaultProperties = false,
+		IgnoreSpecialProperties = false,
+		DecompileIgnore = {},
+		Decompile = true,
+		DecompileTimeout = 60,
+		BytecodeTimeout = 10,
+		SaveBytecode = true,
+		DisableScripts = true,
+		RemoveLoadingGuis = true,
+		ReadMe = true,
+		Manifest = true,
+		VerifyOutput = true,
+	},
 }
 
 local PresetAliases = {
@@ -314,6 +342,13 @@ local PresetAliases = {
 	exact = "map",
 	literal = "map",
 	clone = "map",
+	publish = "map",
+	publishable = "map",
+	static = "map",
+	showcase = "map",
+	playable = "map",
+	raw = "archive",
+	original = "archive",
 }
 
 local function buildOptions(preset, overrides)
@@ -336,7 +371,7 @@ local function buildOptions(preset, overrides)
 end
 
 local LoaderAPI = {
-	version = "2.0.2-ultra",
+	version = "2.0.3-ultra",
 	origin = originOrError,
 	presets = Presets,
 	buildOptions = buildOptions,
@@ -351,8 +386,10 @@ env.USSI_Loader = LoaderAPI
 -- ---------------------------------------------------------------------------
 -- Save settings (Enhanced Edition defaults)
 -- ---------------------------------------------------------------------------
--- `map` = literal map clone: whole game, official XML, every script, no
--- players/characters. Use "ultra" for smaller rbxl (official Studio only).
+-- `map` = literal, publish-ready clone: whole game, official XML, every script
+-- source kept but disabled (no loading hang on publish), loading screens
+-- removed, no players/characters. Use "archive" for scripts left enabled,
+-- "ultra" for a smaller rbxl (official Studio only).
 local Options = buildOptions("map", {
 	-- Output
 	Binary = false, -- XML opens everywhere (Rustudio, Rojo, ...); set true with Preset="ultra" for rbxl

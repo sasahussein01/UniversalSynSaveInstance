@@ -3698,6 +3698,8 @@ end
 --- @field FilePath string | false -- File name to save to. You can include a folder. If the name has no extension, the script adds one based on `Binary` and `IsModel`. If you set this, the script overwrites an existing file and ignores `AvoidFileOverwrite`. ___Default:___ false
 --- @field SafeMode boolean -- Disconnect the LocalPlayer from the game when saving starts. This turns on `KillAllScripts` and `BoostFPS` unless you set them yourself. **HIGHLY RECOMMENDED.** ___Default:___ false
 --- @field KillAllScripts boolean -- Close or disable other running scripts before saving. `SafeMode` turns this on. Some games stop responding to input after this. That is normal. **HIGHLY RECOMMENDED.** ___Default:___ false
+--- @field DisableScripts boolean -- Save every [Script]/[LocalScript] with `Disabled = true` while keeping its recovered `Source`. A published copy then has no running logic, so the game's own loading scripts cannot hang forever. ___Default:___ false
+--- @field RemoveLoadingGuis boolean -- Skip [ScreenGui]s that look like loading/splash screens: name or any child text contains `loading`, `splash`, `intro`, `please wait` or Arabic loading words. ___Default:___ false
 --- @field BoostFPS boolean -- Turn off 3D rendering while saving, then turn it back on. `SafeMode` turns this on. ___Default:___ false
 --- @field Object Instance | false -- Save this [Instance] instead of the whole place. The script saves a model if you do not set `IsModel = false`. If you pass `game`, it saves the place and uses `full` mode. You must pass an [Instance], not a name. ___Default:___ false
 --- @field IsModel boolean -- Save a model (`.rbxm`/`.rbxmx`) instead of a place (`.rbxl`/`.rbxlx`). `Object` turns this on unless you set it yourself. Passing a list of Instances as an argument also turns it on. ___Default:___ false
@@ -3936,6 +3938,8 @@ local function synsaveinstance(...)
 
 		-- * Enhanced Edition: capture presets & instrumentation
 		Preset = false, -- "minimal" | "scripts" | "full" | "ultra" | "compatible"
+		DisableScripts = false, -- Enhanced: keep Source, force Disabled = true on Script/LocalScript
+		RemoveLoadingGuis = false, -- Enhanced: drop loading/splash ScreenGuis
 		DeepScan = false,
 		Manifest = false,
 		VerboseLog = false,
@@ -4048,6 +4052,10 @@ local function synsaveinstance(...)
 			UseDecompiler = "Decompile",
 			Verbose = "__DEBUG_MODE",
 			timeout = "DecompileTimeout",
+			StaticScripts = "DisableScripts",
+			StripScripts = "DisableScripts",
+			FreezeScripts = "DisableScripts",
+			RemoveLoadingScreen = "RemoveLoadingGuis",
 			Quality = "Preset",
 			CaptureMode = "Preset",
 			ProgressCallback = "OnProgress",
@@ -4295,8 +4303,10 @@ local function synsaveinstance(...)
 				Manifest = true,
 				Decompile = true,
 			},
-			map = {
-				-- Literal map clone: whole game, official XML, every script, no players/characters
+			archive = {
+				-- Raw literal copy: like `map`, but scripts stay enabled. Studio-only:
+				-- publishing it can hang on the game's own loading screen because
+				-- server-only scripts are never sent to a client executor.
 				mode = "full",
 				Binary = false,
 				CompressionMode = false,
@@ -4318,6 +4328,33 @@ local function synsaveinstance(...)
 				Manifest = true,
 				VerifyOutput = true,
 			},
+			map = {
+				-- Literal, publish-ready map clone: whole game, official XML, every
+				-- script source kept but disabled (nothing can hang on publish),
+				-- loading screens removed, no player objects/characters.
+				mode = "full",
+				Binary = false,
+				CompressionMode = false,
+				NilInstances = true,
+				SaveNotCreatable = true,
+				IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+				IsolateLocalPlayer = true,
+				IsolateStarterPlayer = true,
+				SavePlayerCharacters = false,
+				DeepScan = true,
+				IgnoreDefaultProperties = false,
+				IgnoreSpecialProperties = false,
+				DecompileIgnore = {},
+				Decompile = true,
+				DecompileTimeout = 60,
+				BytecodeTimeout = 10,
+				SaveBytecode = true,
+				DisableScripts = true,
+				RemoveLoadingGuis = true,
+				ReadMe = true,
+				Manifest = true,
+				VerifyOutput = true,
+			},
 		}
 		local PRESET_ALIASES = {
 			max = "ultra",
@@ -4330,6 +4367,13 @@ local function synsaveinstance(...)
 			exact = "map",
 			literal = "map",
 			clone = "map",
+			publish = "map",
+			publishable = "map",
+			static = "map",
+			showcase = "map",
+			playable = "map",
+			raw = "archive",
+			original = "archive",
 		}
 
 		local presetName = OPTIONS.Preset
@@ -4580,6 +4624,8 @@ local function synsaveinstance(...)
 	local TreatUnionsAsParts = OPTIONS.TreatUnionsAsParts
 
 	local SharedBinaryStrings = OPTIONS.SharedBinaryStrings
+	local DisableScripts = OPTIONS.DisableScripts
+	local RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis
 
 	local ToSaveList, ldecompile, placename, elapse_t, SaveNotCreatableWillBeEnabled, RecoveredScripts, FlattenedInfo
 
@@ -5591,6 +5637,41 @@ local function synsaveinstance(...)
 			return refs[handle:Get()]
 		end
 
+		local LoadingGuiKeywords = { "loading", "splash", "intro", "please wait", "pleasewait", "\216\170\216\173\217\133\217\138\217\132", "\216\167\217\206\216\170\216\184\216\167\216\177" }
+
+		local function containsLoadingKeyword(text)
+			text = string.lower(text)
+			for _, keyword in ipairs(LoadingGuiKeywords) do
+				if string.find(text, keyword, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+
+		local function looksLikeLoadingGui(gui)
+			if containsLoadingKeyword(gui.Name) then
+				return true
+			end
+			local ok, descendants = pcall(function()
+				return gui:GetDescendants()
+			end)
+			if not ok then
+				return false
+			end
+			for _, descendant in ipairs(descendants) do
+				if descendant:IsA("TextLabel") or descendant:IsA("TextButton") or descendant:IsA("TextBox") then
+					local okText, text = pcall(function()
+						return descendant.Text
+					end)
+					if okText and type(text) == "string" and text ~= "" and containsLoadingKeyword(text) then
+						return true
+					end
+				end
+			end
+			return false
+		end
+
 		local deferred = {}
 
 		local function recur(instance, parent, ldIgnore, depth, anchor)
@@ -5599,6 +5680,26 @@ local function synsaveinstance(...)
 			end
 
 			yieldIfDue()
+
+			if typeof(instance) == "Instance" then
+				if RemoveLoadingGuis and instance:IsA("ScreenGui") and looksLikeLoadingGui(instance) then
+					return
+				end
+
+				if DisableScripts and instance:IsA("BaseScript") then
+					local scriptOverride = InstancesOverrides[instance]
+					if scriptOverride then
+						local overrideProps = scriptOverride.Properties
+						if not overrideProps then
+							overrideProps = {}
+							scriptOverride.Properties = overrideProps
+						end
+						overrideProps.Disabled = true
+					else
+						InstancesOverrides[instance] = { Properties = { Disabled = true } }
+					end
+				end
+			end
 
 			local override = InstancesOverrides[instance]
 			local tagOverride = override and override.__ClassName
@@ -7565,6 +7666,8 @@ local function synsaveinstance(...)
 				IgnoreDefaultProperties = OPTIONS.IgnoreDefaultProperties and true or false,
 				IgnoreSpecialProperties = OPTIONS.IgnoreSpecialProperties and true or false,
 				SharedBinaryStrings = OPTIONS.SharedBinaryStrings and true or false,
+				DisableScripts = OPTIONS.DisableScripts and true or false,
+				RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis and true or false,
 			},
 		}
 

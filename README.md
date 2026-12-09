@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>v2.0.2-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
+  <code>v2.0.3-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
 </p>
 
 > [!IMPORTANT]
@@ -28,7 +28,7 @@ The loader:
 1. fetches the latest `saveinstance.luau` from this repo (jsDelivr + original Codeberg mirrors as fallback),
 2. retries with backoff and falls back to the last cached build when networking fails,
 3. keeps a rotating archive of recent builds in `ussi_cache/archive/`,
-4. starts a **`map` (literal full map, official XML)** preset save bundled with a JSON manifest.
+4. starts a **`map` (literal, publish-ready full map, official XML)** preset save bundled with a JSON manifest.
 
 ## Executor script (copy & run)
 
@@ -101,8 +101,10 @@ print("[USSI] core loaded from " .. tostring(origin))
 local synsaveinstance = fn()
 
 local Options = {
-	-- نسخة الماب الحرفية: كل اللعبة، XML رسمي، كل السكربتات، بدون لاعبين/شخصيات
-	Preset = "map", -- "map" (حرفي) | "ultra" (rbxl أصغر، لـ Studio الرسمي فقط) | "compatible" | "full" | "scripts" | "minimal"
+	-- نسخة الماب الحرفية الجاهزة للنشر: كل اللعبة، XML رسمي، كل سورس السكربتات
+	-- محفوظ لكن معطّل (Disabled=true) حتى لا يعلق اللودينج بعد النشر،
+	-- شاشات التحميل تُحذف تلقائياً، وبدون لاعبين/شخصيات.
+	Preset = "map", -- "map" (جاهز للنشر) | "archive" (سكربتات شغّالة، للاستوديو فقط) | "ultra" (rbxl أصغر) | "compatible" | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
 	-- الإخراج (XML رسمي غير مضغوط = أعلى توافق)
@@ -116,7 +118,11 @@ local Options = {
 	BytecodeTimeout = 10,
 	SaveBytecode = true,
 
-	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلاقاً
+	-- منع تعليق الـloading بعد النشر: تعطيل تشغيل السكربتات مع إبقاء السورس
+	DisableScripts = true,
+	RemoveLoadingGuis = true,
+
+	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلقاً
 	RemovePlayerCharacters = true,
 	IsolatePlayers = false,
 
@@ -134,7 +140,7 @@ local Options = {
 	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 }
 
-notify("USSI", "Saving full map... (map preset)")
+notify("USSI", "Saving full map (publish-ready)...")
 synsaveinstance(Options)
 ```
 
@@ -156,13 +162,16 @@ synsaveinstance({
 
 | Feature | Option | Description |
 | --- | --- | --- |
-| Capture presets | `Preset` | `minimal` · `scripts` · `full` · `ultra` · `compatible` · `map`. Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`, `safe`/`xml` = `compatible`, `exact`/`literal`/`clone` = `map`. Explicit options always override the preset. |
+| Capture presets | `Preset` | `minimal` · `scripts` · `full` · `ultra` · `compatible` · `map` · `archive`. Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`, `safe`/`xml` = `compatible`, `exact`/`literal`/`clone`/`publish`/`publishable`/`static`/`showcase`/`playable` = `map`, `raw`/`original` = `archive`. Explicit options always override the preset. |
 | Deep scan | `DeepScan` | Enables `NilInstances`, `SaveNotCreatable`, `IsolateStarterPlayer` and stops skipping hidden properties. |
 | JSON manifest | `Manifest` | Writes `<file>.manifest.json` with size, timing, place/job info, script recovery counts and the effective capture options. |
 | Live progress | `OnProgress` | Callback receiving `{stage, fraction, bytes, detail, elapsed}` events: `start`, `serializing`, `writing`, `manifest`, `done`, `error`. Always invoked through `pcall`. |
 | Run log | `VerboseLog`, `LogFolder` | Timestamped log written to `ussi_cache/saveinstance_last.log`. |
 | Memory guard | `MaxInstances` | Aborts with a clear error instead of running out of memory on huge places. |
 | Output verify | `VerifyOutput` | Post-write size check via `getfilesize` — catches silent `appendfile` corruption. Default on. |
+| Publish-safe scripts | `DisableScripts` | Keeps every recovered `Source` but saves `Script`/`LocalScript` with `Disabled = true`, so a published copy cannot hang on missing server logic. Aliases: `StaticScripts`, `StripScripts`, `FreezeScripts`. |
+| Loading-screen removal | `RemoveLoadingGuis` | Drops `ScreenGui`s whose name or child text says loading/splash/intro/please wait. |
+| Publish-ready preset | `Preset = "map"` | Whole game + every script source + scripts disabled + loading GUIs removed + no players/characters. `archive` = same capture with scripts left enabled (Studio-only). |
 | Progress ETA | `OnProgress` | Events also carry `rate` (bytes/s) and `eta` (seconds). |
 | Aliases | — | `Quality`/`CaptureMode` → `Preset`, `ProgressCallback` → `OnProgress`, `WriteManifest` → `Manifest`, `Log` → `VerboseLog`, `InstanceLimit` → `MaxInstances`, plus inverse `NoManifest`/`NoLog`. |
 
@@ -177,7 +186,8 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 | `full` | Practical full capture: every service under `game`, nil instances, not-creatable classes, local-player scripts + GUI, starter player isolation, decompile + manifest. No player objects, no characters. |
 | `ultra` | Maximum-fidelity **binary** (`.rbxl`): everything in `full` plus deep scan, hidden properties kept, bytecode embedding. Official Studio only. |
 | `compatible` | Maximum-fidelity **official XML** (`.rbxlx`): opens in Roblox Studio **and** third-party readers (Rustudio, Rojo, rbx-dom). Larger files, zero format risk. |
-| `map` | **Literal map clone** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, README + manifest + output verify. Never saves player objects or characters. Aliases: `exact`, `literal`, `clone`. |
+| `map` | **Literal, publish-ready map clone** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, README + manifest + output verify. `DisableScripts` keeps sources but disables execution, `RemoveLoadingGuis` drops loading screens, so the published copy opens straight into the map instead of hanging. Never saves player objects or characters. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
+| `archive` | Raw literal copy: same as `map` but scripts stay enabled. Use only to inspect/run logic in Studio — publishing it can hang on the game's own loading scripts. Aliases: `raw`, `original`. |
 
 > `ultra` on a large place can be memory-hungry. Set `MaxInstances` as a safety valve, or drop to `full`.
 > Third-party editor (e.g. **Rustudio**), or a publish-ready literal copy? Use `map`. The loader does by default.
@@ -185,6 +195,11 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 > (`SavePlayerCharacters = false`, `Player` ignored) while local-player scripts and PlayerGui are kept.
 > Scripts that only ever exist on the server are impossible to copy from a client executor;
 > every script the client can see is recovered as source, with bytecode fallback.
+> Why "stuck on loading" after publishing: the place's loading logic waits for server
+> data that cannot be copied from a client. `map` solves it by keeping every source but
+> disabling execution and removing the loading GUIs — the map itself, its models, GUIs,
+> animations and player-owned map objects (hives/cells named after players, pets placed
+> in Workspace) are all still there.
 > Avoid `SharedBinaryStrings = true`: it is a non-official encoding and third-party readers reject it with
 > `Type mismatch ... should be SharedString`. Official Studio opens it; `compatible` does not need it.
 
@@ -216,7 +231,7 @@ Sample manifest:
 ```json
 {
   "tool": "UniversalSynSaveInstance",
-  "version": "2.0.2-ultra",
+  "version": "2.0.3-ultra",
   "file": "place MyGame.rbxl",
   "bytes": 41234567,
   "elapsedSeconds": 18.204,

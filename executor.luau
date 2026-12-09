@@ -63,8 +63,10 @@ print("[USSI] core loaded from " .. tostring(origin))
 local synsaveinstance = fn()
 
 local Options = {
-	-- نسخة الماب الحرفية: كل اللعبة، XML رسمي، كل السكربتات، بدون لاعبين/شخصيات
-	Preset = "map", -- "map" (حرفي) | "ultra" (rbxl أصغر، لـ Studio الرسمي فقط) | "compatible" | "full" | "scripts" | "minimal"
+	-- نسخة الماب الحرفية الجاهزة للنشر: كل اللعبة، XML رسمي، كل سورس السكربتات
+	-- محفوظ لكن معطّل (Disabled=true) حتى لا يعلق اللودينج بعد النشر،
+	-- شاشات التحميل تُحذف تلقائياً، وبدون لاعبين/شخصيات.
+	Preset = "map", -- "map" (جاهز للنشر) | "archive" (سكربتات شغّالة، للاستوديو فقط) | "ultra" (rbxl أصغر) | "compatible" | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
 	-- الإخراج (XML رسمي غير مضغوط = أعلى توافق)
@@ -78,7 +80,11 @@ local Options = {
 	BytecodeTimeout = 10,
 	SaveBytecode = true,
 
-	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلاقاً
+	-- منع تعليق الـloading بعد النشر: تعطيل تشغيل السكربتات مع إبقاء السورس
+	DisableScripts = true,
+	RemoveLoadingGuis = true,
+
+	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلقاً
 	RemovePlayerCharacters = true,
 	IsolatePlayers = false,
 
@@ -96,5 +102,5 @@ local Options = {
 	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 }
 
-notify("USSI", "Saving full map... (map preset)")
+notify("USSI", "Saving full map (publish-ready)...")
 synsaveinstance(Options)
