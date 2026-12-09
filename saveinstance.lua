@@ -4,7 +4,7 @@
 -- https://discord.gg/wx4ThpAsmw
 -- UniversalSynSaveInstance Enhanced Edition
 local TOOL_NAME = "UniversalSynSaveInstance"
-local TOOL_VERSION = "2.0.2-ultra"
+local TOOL_VERSION = "2.0.5-ultra"
 
 local function string_find(s, pattern, init)
 	return string.find(s, pattern, init, true)
