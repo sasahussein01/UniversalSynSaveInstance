@@ -3663,6 +3663,28 @@ do
 				end
 			end
 
+			do
+				local savedNames = {}
+				for _, savedProperty in ClassProperties do
+					savedNames[savedProperty.Name] = true
+				end
+				local notSaveable
+				for _, Member in API_Class.Members do
+					if Member.MemberType == "Property" then
+						local Serialization = Member.Serialization
+						if not savedNames[Member.Name] and not (Serialization and Serialization.CanLoad and Serialization.CanSave) then
+							notSaveable = notSaveable or {}
+							local ValueType = Member.ValueType
+							notSaveable[#notSaveable + 1] = {
+								Name = Member.Name,
+								Category = ValueType.Category,
+								ValueType = ValueType.Name,
+							}
+						end
+					end
+				end
+				Class.NotSaveable = notSaveable
+			end
 			classList[ClassName] = Class
 		end
 
@@ -3702,6 +3724,11 @@ end
 --- @field RemoveLoadingGuis boolean -- Skip [ScreenGui]s that look like loading/splash screens: name or any child text contains `loading`, `splash`, `intro`, `please wait` or Arabic loading words. ___Default:___ false
 --- @field DisableLoadingGuis boolean -- Keep loading/splash [ScreenGui]s exactly as captured but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. ___Default:___ false
 --- @field RemovePlayerOwnedObjects boolean -- Copy the base map, not live player state: skip [Model]/[Folder]/[Tool] whose name matches a player, or whose `Owner`/`Player`/`User` attribute matches a player name or UserId, together with their children. Aliases: `RemovePlayerData`, `RemovePlayerTraces`. ___Default:___ false
+--- @field SaveAsAttributes boolean -- Properties Studio cannot save or load (`CanSave`/`CanLoad = false`, e.g. hidden/non-scriptable ones) are stored as instance attributes prefixed `__NotSaveable_` instead of being dropped. Aliases: `SaveAttributes`, `SaveAsAttrs`. ___Default:___ false
+--- @field SavePropsAsAttributesForNotCreatableFixes boolean -- Same idea for objects remapped by `NotCreatableFixes`: their original-class properties are stored as attributes prefixed `__NotCreatableFix_`. Alias: `SaveNotCreatablePropsAsAttributes`. ___Default:___ false
+--- @field SaveCompilationErrors boolean -- If `getscriptbytecode` shows the script failed to compile, put the compiler error text in `Source` instead of decompiling a broken script. ___Default:___ true
+--- @field CaptureAnimations boolean -- Embed the animations the client can access as [KeyframeSequence]s under a `Captured Animations` folder (each tagged with a `USSI_AnimationId` attribute), so the copy carries the actual keyframes, not only external asset IDs. Alias: `SaveAnimations`. ___Default:___ false
+--- @field CaptureAnimationsLimit number -- Maximum number of animations `CaptureAnimations` will fetch per save. ___Default:___ 100
 --- @field BoostFPS boolean -- Turn off 3D rendering while saving, then turn it back on. `SafeMode` turns this on. ___Default:___ false
 --- @field Object Instance | false -- Save this [Instance] instead of the whole place. The script saves a model if you do not set `IsModel = false`. If you pass `game`, it saves the place and uses `full` mode. You must pass an [Instance], not a name. ___Default:___ false
 --- @field IsModel boolean -- Save a model (`.rbxm`/`.rbxmx`) instead of a place (`.rbxl`/`.rbxlx`). `Object` turns this on unless you set it yourself. Passing a list of Instances as an argument also turns it on. ___Default:___ false
@@ -3907,6 +3934,11 @@ local function synsaveinstance(...)
 		scriptcache = true,
 		SaveBytecode = false,
 		BytecodeTimeout = 3,
+		SaveCompilationErrors = true, -- Enhanced (ported from BetterSaveinstance): keep compile-error text instead of a broken Source
+		SaveAsAttributes = false, -- Enhanced: convert props Studio cannot save into __NotSaveable_* attributes
+		SavePropsAsAttributesForNotCreatableFixes = false, -- Enhanced: same for NotCreatableFix objects (__NotCreatableFix_*)
+		CaptureAnimations = false, -- Enhanced: embed KeyframeSequences for animations the client can access
+		CaptureAnimationsLimit = 100, -- Enhanced: max animations to fetch
 		SourceCache = false,
 
 		__DEBUG_MODE = false,
@@ -4020,6 +4052,10 @@ local function synsaveinstance(...)
 			Decompiler = "Decompile",
 			DecompilerTimeout = "DecompileTimeout",
 			EmbedBytecode = "SaveBytecode",
+			SaveAttributes = "SaveAsAttributes",
+			SaveAsAttrs = "SaveAsAttributes",
+			SaveNotCreatablePropsAsAttributes = "SavePropsAsAttributesForNotCreatableFixes",
+			SaveAnimations = "CaptureAnimations",
 			FileName = "FilePath",
 			IgnoreArchivable = "IgnoreNotArchivable",
 			IgnoreClasses = "IgnoreList",
@@ -4359,6 +4395,11 @@ local function synsaveinstance(...)
 				BytecodeTimeout = 10,
 				SaveBytecode = true,
 				RecoverScriptsFromAssets = true,
+				SaveCompilationErrors = true,
+				SaveAsAttributes = true,
+				SavePropsAsAttributesForNotCreatableFixes = true,
+				CaptureAnimations = true,
+				CaptureAnimationsLimit = 150,
 				DisableScripts = true,
 				DisableLoadingGuis = true,
 				RemovePlayerOwnedObjects = true,
@@ -4639,6 +4680,7 @@ local function synsaveinstance(...)
 	local RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis
 	local DisableLoadingGuis = OPTIONS.DisableLoadingGuis
 	local RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects
+	local CaptureAnimationsLimit = tonumber(OPTIONS.CaptureAnimationsLimit) or 100
 
 	local ToSaveList, ldecompile, placename, elapse_t, SaveNotCreatableWillBeEnabled, RecoveredScripts, FlattenedInfo
 
@@ -5132,6 +5174,9 @@ local function synsaveinstance(...)
 				if s then
 					if not bytecode or bytecode == "" then
 						return "-- The Script is Empty"
+					end
+					if OPTIONS.SaveCompilationErrors and string.byte(bytecode, 1) == 0 then
+						return "-- This script has a compilation error:\n-- " .. string.sub(bytecode, 2)
 					end
 					cached = ldeccache[bytecode]
 				else
@@ -5627,6 +5672,93 @@ local function synsaveinstance(...)
 		return prop_list
 	end
 
+	local inheritedNotSaveableProperties = {}
+	local function GetInheritedNotSaveable(className)
+		local cached = inheritedNotSaveableProperties[className]
+		if cached then
+			return cached
+		end
+
+		local prop_list = {}
+		local layer = ClassList[className]
+		while layer do
+			local layer_props = layer.NotSaveable
+			if layer_props then
+				table.move(layer_props, 1, #layer_props, #prop_list + 1, prop_list)
+			end
+			layer = ClassList[layer.Superclass]
+		end
+		inheritedNotSaveableProperties[className] = prop_list
+		return prop_list
+	end
+
+	local AttributeSafeTypes = arrayToDict({
+		"string", "bool", "UDim", "UDim2", "BrickColor", "Color3", "Vector2", "Vector3",
+		"CFrame", "NumberSequence", "ColorSequence", "NumberRange", "Rect", "Font",
+		"SystemAddress", "int", "int64", "double", "float", "BinaryString", "SharedString",
+		"ContentId", "OptionalCoordinateFrame", "UniqueId", "NetAssetRef",
+	})
+
+	local AttributeStringTypes = arrayToDict({
+		"PhysicalProperties", "TweenInfo", "Faces", "Region3int16", "Ray", "Path2DControlPoint", "Axes",
+	})
+
+	local SkipAttributeProperties = arrayToDict({
+		"PrivateServerOwnerId", "PrivateServerId", "VIPServerId", "VIPServerOwnerId",
+		"Attributes", "AttributesSerialize", "AttributesReplicate",
+	})
+
+	local function attributeValueFor(property, raw)
+		if raw == nil then
+			return nil
+		end
+		local valueType, category = property.ValueType, property.Category
+		if category == "Enum" then
+			valueType = "Enum"
+		elseif category == "Class" then
+			local ok, fullName = pcall(function()
+				return raw:GetFullName()
+			end)
+			return ok and fullName or nil
+		end
+		if valueType == "DateTime" then
+			return raw.UnixTimestampMillis
+		elseif valueType == "Vector3int16" then
+			return Vector3.new(raw.X, raw.Y, raw.Z)
+		elseif valueType == "ProtectedString" then
+			return nil
+		elseif AttributeSafeTypes[valueType] or valueType == "Enum" then
+			return raw
+		elseif AttributeStringTypes[valueType] then
+			local ok, text = pcall(tostring, raw)
+			return ok and text or nil
+		end
+		if __DEBUG_MODE then
+			__DEBUG_MODE("No attribute type support for", tostring(valueType), property.Name)
+		end
+		return nil
+	end
+
+	local function applyNonSavableAttributes(instance, prefix)
+		local properties = GetInheritedNotSaveable(instance.ClassName)
+		for _, property in ipairs(properties) do
+			local propertyName = property.Name
+			if
+				not IgnoreProperties[propertyName]
+				and not SkipAttributeProperties[propertyName]
+				and property.ValueType ~= "ProtectedString"
+			then
+				local okRead, raw = pcall(readProperty, instance, property)
+				if okRead and raw ~= nil and raw ~= __BREAK then
+					local value = attributeValueFor(property, raw)
+					if value ~= nil then
+						pcall(instance.SetAttribute, instance, prefix .. string.gsub(propertyName, "[^%w_]+", ""), value)
+					end
+				end
+			end
+		end
+	end
+
 	-- Three class names per instance, all distinct in purpose:
 	--   tag       -- written as the class name (XML). May be an unknown class.
 	--   class     -- the resolved, instantiable class (binary INST). Never unknown.
@@ -5862,6 +5994,16 @@ local function synsaveinstance(...)
 				end
 			elseif tagOverride == "Folder" then
 				propClass = "Instance"
+			end
+
+			if typeof(instance) == "Instance" and not tagOverride and not virtual then
+				if NotCreatableFixes[instance.ClassName] then
+					if SavePropsAsAttributesForNotCreatableFixes then
+						applyNonSavableAttributes(instance, "__NotCreatableFix_")
+					end
+				elseif SaveAsAttributes then
+					applyNonSavableAttributes(instance, "__NotSaveable_")
+				end
 			end
 
 			local e = {
@@ -6823,6 +6965,67 @@ local function synsaveinstance(...)
 			end)
 		end
 
+		local CapturedAnimationCount = 0
+		if OPTIONS.CaptureAnimations then
+			local provider = game:GetService("KeyframeSequenceProvider")
+			local seenIds = {}
+			local capturedAnimations = {}
+			local function addAnimationId(animationId)
+				if type(animationId) ~= "string" or animationId == "" then
+					return
+				end
+				local digits = string.match(animationId, "%d+")
+				if not digits or seenIds[digits] or #capturedAnimations >= CaptureAnimationsLimit then
+					return
+				end
+				seenIds[digits] = true
+				local ok, sequence = pcall(provider.GetKeyframeSequenceAsync, provider, "rbxassetid://" .. digits)
+				if ok and typeof(sequence) == "Instance" then
+					pcall(function()
+						sequence.Name = "Animation_" .. digits
+						sequence:SetAttribute("USSI_AnimationId", digits)
+					end)
+					capturedAnimations[#capturedAnimations + 1] = sequence
+				end
+			end
+			local scanRoots = {
+				service.Workspace,
+				service.ReplicatedStorage,
+				service.ReplicatedFirst,
+				service.StarterGui,
+				service.StarterPack,
+				service.Lighting,
+				service.SoundService,
+			}
+			for _, root in ipairs(scanRoots) do
+				pcall(function()
+					for _, descendant in ipairs(root:GetDescendants()) do
+						if descendant:IsA("Animation") then
+							addAnimationId(descendant.AnimationId)
+						end
+					end
+				end)
+			end
+			pcall(function()
+				local LocalPlayer = service.Players.LocalPlayer
+				local character = LocalPlayer and LocalPlayer.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+				if animator then
+					for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+						local animation = track.Animation
+						if animation then
+							addAnimationId(animation.AnimationId)
+						end
+					end
+				end
+			end)
+			if #capturedAnimations > 0 then
+				CapturedAnimationCount = #capturedAnimations
+				register_extra("Captured Animations", capturedAnimations)
+			end
+		end
+
 		-- One collect over the main roots plus every extra's roots.
 		local allRoots = table.clone(ToSaveList)
 		for _, extra in next, pendingExtras do
@@ -7751,6 +7954,7 @@ local function synsaveinstance(...)
 			jobId = game.JobId,
 			readme = OPTIONS.ReadMe and true or false,
 			recoveredScripts = RecoveredScripts and #RecoveredScripts or 0,
+			capturedAnimations = CapturedAnimationCount or 0,
 			changesMade = ChangesMade and #ChangesMade or 0,
 			executor = identify_executor and table.concat({ identify_executor() }, " ") or "Unknown",
 			options = {

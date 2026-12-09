@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>v2.0.4-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
+  <code>v2.0.5-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
 </p>
 
 > [!IMPORTANT]
@@ -123,6 +123,11 @@ local Options = {
 	DisableLoadingGuis = true,
 	RemoveLoadingGuis = false,
 	RecoverScriptsFromAssets = true,
+	SaveCompilationErrors = true,
+	SaveAsAttributes = true,
+	SavePropsAsAttributesForNotCreatableFixes = true,
+	CaptureAnimations = true, -- يحفظ أنيميشنات اللعبة كـ KeyframeSequence داخل الملف
+	CaptureAnimationsLimit = 150,
 
 	-- منع تعليق الـloading بعد النشر: تعطيل تشغيل السكربتات مع إبقاء السورس
 	DisableScripts = true,
@@ -177,7 +182,12 @@ synsaveinstance({
 | Publish-safe scripts | `DisableScripts` | Keeps every recovered `Source` but saves `Script`/`LocalScript` with `Disabled = true`, so a published copy cannot hang on missing server logic. Aliases: `StaticScripts`, `StripScripts`, `FreezeScripts`. |
 | Loading GUI kept, hidden | `DisableLoadingGuis` | Loading/splash `ScreenGui`s stay in the file exactly as captured but are saved with `Enabled = false`, so nothing is deleted and nothing can cover the published map. `RemoveLoadingGuis` still deletes them if you prefer. |
 | Base-map state | `RemovePlayerOwnedObjects` | Skips player-owned map objects and traces: `Model`/`Folder`/`Tool` named after a player (or `Name_...`, `Name's ...`) or carrying an `Owner`/`Player`/`User` attribute that matches a player name or UserId. Avatars were already excluded. |
-| Publish-ready preset | `Preset = "map"` | Whole game + every script source + scripts disabled + loading GUIs removed + no players/characters. `archive` = same capture with scripts left enabled (Studio-only). |
+| Non-savable properties | `SaveAsAttributes` | Properties Studio refuses to save/load (`CanSave`/`CanLoad = false`) are kept as `__NotSaveable_*` attributes instead of being dropped. Aliases: `SaveAttributes`, `SaveAsAttrs`. |
+| NotCreatableFix properties | `SavePropsAsAttributesForNotCreatableFixes` | Original-class properties of remapped objects are kept as `__NotCreatableFix_*` attributes. |
+| Compilation errors | `SaveCompilationErrors` | A script that failed to compile saves the compiler error text instead of a broken decompile. |
+| Animation capture | `CaptureAnimations`, `CaptureAnimationsLimit` | Embeds the animations the client can access as full `KeyframeSequence`s under `Captured Animations` (tag: `USSI_AnimationId`), not just external IDs. Limit defaults to 100 (150 in `map`). |
+| Manifest counter | `Manifest` | Adds `capturedAnimations` to the JSON manifest. |
+| Publish-ready preset | `Preset = "map"` | Whole game + every script source + scripts disabled + loading GUIs kept but disabled + no players/characters. `archive` = same capture with scripts left enabled (Studio-only). |
 | Progress ETA | `OnProgress` | Events also carry `rate` (bytes/s) and `eta` (seconds). |
 | Aliases | — | `Quality`/`CaptureMode` → `Preset`, `ProgressCallback` → `OnProgress`, `WriteManifest` → `Manifest`, `Log` → `VerboseLog`, `InstanceLimit` → `MaxInstances`, plus inverse `NoManifest`/`NoLog`. |
 
@@ -192,7 +202,7 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 | `full` | Practical full capture: every service under `game`, nil instances, not-creatable classes, local-player scripts + GUI, starter player isolation, decompile + manifest. No player objects, no characters. |
 | `ultra` | Maximum-fidelity **binary** (`.rbxl`): everything in `full` plus deep scan, hidden properties kept, bytecode embedding. Official Studio only. |
 | `compatible` | Maximum-fidelity **official XML** (`.rbxlx`): opens in Roblox Studio **and** third-party readers (Rustudio, Rojo, rbx-dom). Larger files, zero format risk. |
-| `map` | **Literal, publish-ready map clone from the base map** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, asset source recovery, README + manifest + output verify. `DisableScripts` keeps every source but disables execution (nothing hangs on publish), `DisableLoadingGuis` keeps the start screen in the file but hidden, `RemovePlayerOwnedObjects` strips live player plots/pets/traces so you get the original empty-ish map. No avatars or `Player` objects. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
+| `map` | **Literal, publish-ready map clone from the base map** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, asset source recovery, README + manifest + output verify. `DisableScripts` keeps every source but disables execution (nothing hangs on publish), `DisableLoadingGuis` keeps the start screen in the file but hidden, `RemovePlayerOwnedObjects` strips live player plots/pets/traces so you get the original empty-ish map. `SaveAsAttributes`/`SavePropsAsAttributesForNotCreatableFixes` keep non-serializable properties, and `CaptureAnimations` embeds the actual keyframes of accessible animations (up to 150). No avatars or `Player` objects. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
 | `archive` | Raw literal copy: same as `map` but scripts stay enabled. Use only to inspect/run logic in Studio — publishing it can hang on the game's own loading scripts. Aliases: `raw`, `original`. |
 
 > `ultra` on a large place can be memory-hungry. Set `MaxInstances` as a safety valve, or drop to `full`.
@@ -239,7 +249,7 @@ Sample manifest:
 ```json
 {
   "tool": "UniversalSynSaveInstance",
-  "version": "2.0.4-ultra",
+  "version": "2.0.5-ultra",
   "file": "place MyGame.rbxl",
   "bytes": 41234567,
   "elapsedSeconds": 18.204,
@@ -283,6 +293,8 @@ contributors, licensed under **AGPL-3.0**. The original `LICENSE` is preserved i
 full. Per the license you **must** keep the credit string
 `UniversalSynSaveInstance https://discord.gg/wx4ThpAsmw`, must not claim authorship
 of the original source, and must keep the license with any redistribution.
+
+Ported ideas/options (`SaveAsAttributes`, `SavePropsAsAttributesForNotCreatableFixes`, `SaveCompilationErrors`) from [Devraj2010isme/BetterSaveinstance](https://github.com/Devraj2010isme/BetterSaveinstance), itself AGPL-3.0 and a USSI fork.
 
 Original project: <https://github.com/luau/UniversalSynSaveInstance> ·
 Mirror: <https://codeberg.org/phoriah/UniversalSynSaveInstance> ·

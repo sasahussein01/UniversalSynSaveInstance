@@ -85,6 +85,11 @@ local Options = {
 	DisableLoadingGuis = true,
 	RemoveLoadingGuis = false,
 	RecoverScriptsFromAssets = true,
+	SaveCompilationErrors = true,
+	SaveAsAttributes = true,
+	SavePropsAsAttributesForNotCreatableFixes = true,
+	CaptureAnimations = true, -- يحفظ أنيميشنات اللعبة كـ KeyframeSequence داخل الملف
+	CaptureAnimationsLimit = 150,
 
 	-- منع تعليق الـloading بعد النشر: تعطيل تشغيل السكربتات مع إبقاء السورس
 	DisableScripts = true,

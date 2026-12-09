@@ -12,6 +12,11 @@ optional; defaults below match the Enhanced Edition.
 | `RemoveLoadingGuis` | boolean | false | Skip `ScreenGui`s that look like loading/splash screens (name or child text contains `loading`, `splash`, `intro`, `please wait`, or Arabic loading words). Alias: `RemoveLoadingScreen`. |
 | `DisableLoadingGuis` | boolean | false | Keep loading/splash `ScreenGui`s exactly as captured but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. |
 | `RemovePlayerOwnedObjects` | boolean | false | Copy the base map instead of live player state: skip `Model`/`Folder`/`Tool` whose name matches a player (also `Name_...`/`Name's ...` forms) or whose `Owner`/`Player`/`User` attribute matches a player name or UserId, together with their children. Aliases: `RemovePlayerData`, `RemovePlayerTraces`. |
+| `SaveAsAttributes` | boolean | false | Store properties Studio cannot save/load (`CanSave`/`CanLoad = false`) as attributes prefixed `__NotSaveable_`. Aliases: `SaveAttributes`, `SaveAsAttrs`. |
+| `SavePropsAsAttributesForNotCreatableFixes` | boolean | false | Store original-class properties of `NotCreatableFixes` objects as `__NotCreatableFix_` attributes. Alias: `SaveNotCreatablePropsAsAttributes`. |
+| `SaveCompilationErrors` | boolean | true | Save the compiler error text for scripts that failed to compile instead of a broken decompile. |
+| `CaptureAnimations` | boolean | false | Embed accessible animations as `KeyframeSequence`s under a `Captured Animations` folder, each tagged with `USSI_AnimationId`. Alias: `SaveAnimations`. |
+| `CaptureAnimationsLimit` | number | 100 | Maximum number of animations to fetch when `CaptureAnimations` is on (150 in `map`). |
 | `DeepScan` | boolean | false | Enables `NilInstances`, `SaveNotCreatable`, `IsolateStarterPlayer` and keeps hidden properties (`IgnoreSpecialProperties = false`). |
 | `Manifest` | boolean | false | Writes `<output>.manifest.json` next to the saved file (file saves only). |
 | `VerifyOutput` | boolean | true | After writing, compares the file size with produced bytes via `getfilesize` and warns on mismatch. |
