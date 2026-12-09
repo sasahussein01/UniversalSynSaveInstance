@@ -1,5 +1,5 @@
 --[[
-	UniversalSynSaveInstance — Enhanced Loader (v2.0.3)
+	UniversalSynSaveInstance — Enhanced Loader (v2.0.4)
 	https://github.com/sasahussein01/UniversalSynSaveInstance
 
 	Loads the enhanced `saveinstance.luau` from the repository (with mirror
@@ -304,8 +304,9 @@ local Presets = {
 	},
 	map = {
 		-- Literal, publish-ready map clone: whole game, official XML, every
-		-- script source kept but disabled, loading screens removed,
-		-- no player objects/characters.
+		-- script source kept (disabled so publishing cannot hang), scripts
+		-- recovered from assets when possible, base-map state: player-owned
+		-- objects/traces skipped, loading GUI kept but disabled, no avatars.
 		mode = "full",
 		Binary = false,
 		CompressionMode = false,
@@ -323,8 +324,10 @@ local Presets = {
 		DecompileTimeout = 60,
 		BytecodeTimeout = 10,
 		SaveBytecode = true,
+		RecoverScriptsFromAssets = true,
 		DisableScripts = true,
-		RemoveLoadingGuis = true,
+		DisableLoadingGuis = true,
+		RemovePlayerOwnedObjects = true,
 		ReadMe = true,
 		Manifest = true,
 		VerifyOutput = true,
@@ -371,7 +374,7 @@ local function buildOptions(preset, overrides)
 end
 
 local LoaderAPI = {
-	version = "2.0.3-ultra",
+	version = "2.0.4-ultra",
 	origin = originOrError,
 	presets = Presets,
 	buildOptions = buildOptions,
@@ -386,10 +389,10 @@ env.USSI_Loader = LoaderAPI
 -- ---------------------------------------------------------------------------
 -- Save settings (Enhanced Edition defaults)
 -- ---------------------------------------------------------------------------
--- `map` = literal, publish-ready clone: whole game, official XML, every script
--- source kept but disabled (no loading hang on publish), loading screens
--- removed, no players/characters. Use "archive" for scripts left enabled,
--- "ultra" for a smaller rbxl (official Studio only).
+-- `map` = literal, publish-ready clone from the base map: whole game, official
+-- XML, every script source kept (disabled, so no loading hang), player-owned
+-- objects/traces skipped, loading GUI kept but disabled, no avatars. Use
+-- "archive" for scripts left enabled, "ultra" for a smaller rbxl.
 local Options = buildOptions("map", {
 	-- Output
 	Binary = false, -- XML opens everywhere (Rustudio, Rojo, ...); set true with Preset="ultra" for rbxl

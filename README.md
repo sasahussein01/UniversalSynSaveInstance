@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>v2.0.3-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
+  <code>v2.0.4-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
 </p>
 
 > [!IMPORTANT]
@@ -101,9 +101,9 @@ print("[USSI] core loaded from " .. tostring(origin))
 local synsaveinstance = fn()
 
 local Options = {
-	-- نسخة الماب الحرفية الجاهزة للنشر: كل اللعبة، XML رسمي، كل سورس السكربتات
-	-- محفوظ لكن معطّل (Disabled=true) حتى لا يعلق اللودينج بعد النشر،
-	-- شاشات التحميل تُحذف تلقائياً، وبدون لاعبين/شخصيات.
+	-- نسخة الماب الأصلية الجاهزة للنشر: كل اللعبة، XML رسمي، كل سورس السكربتات
+	-- محفوظ (معطّل حتى لا يعلق النشر)، تُستعاد سكربتات الأصول عند الإمكان،
+	-- تُستبعد أشياء اللاعبين وآثارهم، وشاشة البداية تبقى لكن مخفية.
 	Preset = "map", -- "map" (جاهز للنشر) | "archive" (سكربتات شغّالة، للاستوديو فقط) | "ultra" (rbxl أصغر) | "compatible" | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
@@ -118,9 +118,14 @@ local Options = {
 	BytecodeTimeout = 10,
 	SaveBytecode = true,
 
+	-- نسخ الماب الأساسي: بدون أشياء/آثار لاعبين، وشاشة البداية تبقى مخفية
+	RemovePlayerOwnedObjects = true,
+	DisableLoadingGuis = true,
+	RemoveLoadingGuis = false,
+	RecoverScriptsFromAssets = true,
+
 	-- منع تعليق الـloading بعد النشر: تعطيل تشغيل السكربتات مع إبقاء السورس
 	DisableScripts = true,
-	RemoveLoadingGuis = true,
 
 	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلقاً
 	RemovePlayerCharacters = true,
@@ -170,7 +175,8 @@ synsaveinstance({
 | Memory guard | `MaxInstances` | Aborts with a clear error instead of running out of memory on huge places. |
 | Output verify | `VerifyOutput` | Post-write size check via `getfilesize` — catches silent `appendfile` corruption. Default on. |
 | Publish-safe scripts | `DisableScripts` | Keeps every recovered `Source` but saves `Script`/`LocalScript` with `Disabled = true`, so a published copy cannot hang on missing server logic. Aliases: `StaticScripts`, `StripScripts`, `FreezeScripts`. |
-| Loading-screen removal | `RemoveLoadingGuis` | Drops `ScreenGui`s whose name or child text says loading/splash/intro/please wait. |
+| Loading GUI kept, hidden | `DisableLoadingGuis` | Loading/splash `ScreenGui`s stay in the file exactly as captured but are saved with `Enabled = false`, so nothing is deleted and nothing can cover the published map. `RemoveLoadingGuis` still deletes them if you prefer. |
+| Base-map state | `RemovePlayerOwnedObjects` | Skips player-owned map objects and traces: `Model`/`Folder`/`Tool` named after a player (or `Name_...`, `Name's ...`) or carrying an `Owner`/`Player`/`User` attribute that matches a player name or UserId. Avatars were already excluded. |
 | Publish-ready preset | `Preset = "map"` | Whole game + every script source + scripts disabled + loading GUIs removed + no players/characters. `archive` = same capture with scripts left enabled (Studio-only). |
 | Progress ETA | `OnProgress` | Events also carry `rate` (bytes/s) and `eta` (seconds). |
 | Aliases | — | `Quality`/`CaptureMode` → `Preset`, `ProgressCallback` → `OnProgress`, `WriteManifest` → `Manifest`, `Log` → `VerboseLog`, `InstanceLimit` → `MaxInstances`, plus inverse `NoManifest`/`NoLog`. |
@@ -186,7 +192,7 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 | `full` | Practical full capture: every service under `game`, nil instances, not-creatable classes, local-player scripts + GUI, starter player isolation, decompile + manifest. No player objects, no characters. |
 | `ultra` | Maximum-fidelity **binary** (`.rbxl`): everything in `full` plus deep scan, hidden properties kept, bytecode embedding. Official Studio only. |
 | `compatible` | Maximum-fidelity **official XML** (`.rbxlx`): opens in Roblox Studio **and** third-party readers (Rustudio, Rojo, rbx-dom). Larger files, zero format risk. |
-| `map` | **Literal, publish-ready map clone** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, README + manifest + output verify. `DisableScripts` keeps sources but disables execution, `RemoveLoadingGuis` drops loading screens, so the published copy opens straight into the map instead of hanging. Never saves player objects or characters. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
+| `map` | **Literal, publish-ready map clone from the base map** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, asset source recovery, README + manifest + output verify. `DisableScripts` keeps every source but disables execution (nothing hangs on publish), `DisableLoadingGuis` keeps the start screen in the file but hidden, `RemovePlayerOwnedObjects` strips live player plots/pets/traces so you get the original empty-ish map. No avatars or `Player` objects. Aliases: `exact`, `literal`, `clone`, `publish`, `publishable`, `static`, `showcase`, `playable`. |
 | `archive` | Raw literal copy: same as `map` but scripts stay enabled. Use only to inspect/run logic in Studio — publishing it can hang on the game's own loading scripts. Aliases: `raw`, `original`. |
 
 > `ultra` on a large place can be memory-hungry. Set `MaxInstances` as a safety valve, or drop to `full`.
@@ -196,10 +202,12 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 > Scripts that only ever exist on the server are impossible to copy from a client executor;
 > every script the client can see is recovered as source, with bytecode fallback.
 > Why "stuck on loading" after publishing: the place's loading logic waits for server
-> data that cannot be copied from a client. `map` solves it by keeping every source but
-> disabling execution and removing the loading GUIs — the map itself, its models, GUIs,
-> animations and player-owned map objects (hives/cells named after players, pets placed
-> in Workspace) are all still there.
+> data that cannot be copied from a client. `map` keeps every source but disables
+> execution and hides the loading GUI, so the published copy opens straight into the
+> map. `RemovePlayerOwnedObjects` gives you the base map: player-named plots/hives and
+> owner-tagged pets/bees/trails are skipped, while the map's own objects, meshes,
+> animations, sounds, GUIs and scripts are all captured. Anything the client can see
+> is recovered as source, with bytecode fallback.
 > Avoid `SharedBinaryStrings = true`: it is a non-official encoding and third-party readers reject it with
 > `Type mismatch ... should be SharedString`. Official Studio opens it; `compatible` does not need it.
 
@@ -231,7 +239,7 @@ Sample manifest:
 ```json
 {
   "tool": "UniversalSynSaveInstance",
-  "version": "2.0.3-ultra",
+  "version": "2.0.4-ultra",
   "file": "place MyGame.rbxl",
   "bytes": 41234567,
   "elapsedSeconds": 18.204,

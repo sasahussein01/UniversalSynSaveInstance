@@ -63,9 +63,9 @@ print("[USSI] core loaded from " .. tostring(origin))
 local synsaveinstance = fn()
 
 local Options = {
-	-- نسخة الماب الحرفية الجاهزة للنشر: كل اللعبة، XML رسمي، كل سورس السكربتات
-	-- محفوظ لكن معطّل (Disabled=true) حتى لا يعلق اللودينج بعد النشر،
-	-- شاشات التحميل تُحذف تلقائياً، وبدون لاعبين/شخصيات.
+	-- نسخة الماب الأصلية الجاهزة للنشر: كل اللعبة، XML رسمي، كل سورس السكربتات
+	-- محفوظ (معطّل حتى لا يعلق النشر)، تُستعاد سكربتات الأصول عند الإمكان،
+	-- تُستبعد أشياء اللاعبين وآثارهم، وشاشة البداية تبقى لكن مخفية.
 	Preset = "map", -- "map" (جاهز للنشر) | "archive" (سكربتات شغّالة، للاستوديو فقط) | "ultra" (rbxl أصغر) | "compatible" | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
@@ -80,9 +80,14 @@ local Options = {
 	BytecodeTimeout = 10,
 	SaveBytecode = true,
 
+	-- نسخ الماب الأساسي: بدون أشياء/آثار لاعبين، وشاشة البداية تبقى مخفية
+	RemovePlayerOwnedObjects = true,
+	DisableLoadingGuis = true,
+	RemoveLoadingGuis = false,
+	RecoverScriptsFromAssets = true,
+
 	-- منع تعليق الـloading بعد النشر: تعطيل تشغيل السكربتات مع إبقاء السورس
 	DisableScripts = true,
-	RemoveLoadingGuis = true,
 
 	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلقاً
 	RemovePlayerCharacters = true,

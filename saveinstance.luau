@@ -3716,6 +3716,8 @@ end
 --- @field KillAllScripts boolean -- Close or disable other running scripts before saving. `SafeMode` turns this on. Some games stop responding to input after this. That is normal. **HIGHLY RECOMMENDED.** ___Default:___ false
 --- @field DisableScripts boolean -- Save every [Script]/[LocalScript] with `Disabled = true` while keeping its recovered `Source`. A published copy then has no running logic, so the game's own loading scripts cannot hang forever. ___Default:___ false
 --- @field RemoveLoadingGuis boolean -- Skip [ScreenGui]s that look like loading/splash screens: name or any child text contains `loading`, `splash`, `intro`, `please wait` or Arabic loading words. ___Default:___ false
+--- @field DisableLoadingGuis boolean -- Keep loading/splash [ScreenGui]s exactly as captured but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. ___Default:___ false
+--- @field RemovePlayerOwnedObjects boolean -- Copy the base map, not live player state: skip [Model]/[Folder]/[Tool] whose name matches a player, or whose `Owner`/`Player`/`User` attribute matches a player name or UserId, together with their children. Aliases: `RemovePlayerData`, `RemovePlayerTraces`. ___Default:___ false
 --- @field BoostFPS boolean -- Turn off 3D rendering while saving, then turn it back on. `SafeMode` turns this on. ___Default:___ false
 --- @field Object Instance | false -- Save this [Instance] instead of the whole place. The script saves a model if you do not set `IsModel = false`. If you pass `game`, it saves the place and uses `full` mode. You must pass an [Instance], not a name. ___Default:___ false
 --- @field IsModel boolean -- Save a model (`.rbxm`/`.rbxmx`) instead of a place (`.rbxl`/`.rbxlx`). `Object` turns this on unless you set it yourself. Passing a list of Instances as an argument also turns it on. ___Default:___ false
@@ -3965,6 +3967,8 @@ local function synsaveinstance(...)
 		Preset = false, -- "minimal" | "scripts" | "full" | "ultra" | "compatible"
 		DisableScripts = false, -- Enhanced: keep Source, force Disabled = true on Script/LocalScript
 		RemoveLoadingGuis = false, -- Enhanced: drop loading/splash ScreenGuis
+		DisableLoadingGuis = false, -- Enhanced: keep loading ScreenGuis but save them with Enabled = false
+		RemovePlayerOwnedObjects = false, -- Enhanced: skip player-owned map objects (player-named folders/models, Owner attributes)
 		DeepScan = false,
 		Manifest = false,
 		VerboseLog = false,
@@ -4086,6 +4090,10 @@ local function synsaveinstance(...)
 			StripScripts = "DisableScripts",
 			FreezeScripts = "DisableScripts",
 			RemoveLoadingScreen = "RemoveLoadingGuis",
+			HideLoadingScreens = "DisableLoadingGuis",
+			DisableLoadingScreens = "DisableLoadingGuis",
+			RemovePlayerData = "RemovePlayerOwnedObjects",
+			RemovePlayerTraces = "RemovePlayerOwnedObjects",
 			Quality = "Preset",
 			CaptureMode = "Preset",
 			ProgressCallback = "OnProgress",
@@ -4356,8 +4364,9 @@ local function synsaveinstance(...)
 			},
 			map = {
 				-- Literal, publish-ready map clone: whole game, official XML, every
-				-- script source kept but disabled (nothing can hang on publish),
-				-- loading screens removed, no player objects/characters.
+				-- script source kept (disabled so nothing hangs), source-asset
+				-- recovery, base-map state: player-owned objects and traces are
+				-- skipped, loading GUI is kept but disabled, no avatars/Players.
 				mode = "full",
 				Binary = false,
 				CompressionMode = false,
@@ -4375,8 +4384,10 @@ local function synsaveinstance(...)
 				DecompileTimeout = 60,
 				BytecodeTimeout = 10,
 				SaveBytecode = true,
+				RecoverScriptsFromAssets = true,
 				DisableScripts = true,
-				RemoveLoadingGuis = true,
+				DisableLoadingGuis = true,
+				RemovePlayerOwnedObjects = true,
 				ReadMe = true,
 				Manifest = true,
 				VerifyOutput = true,
@@ -4656,6 +4667,8 @@ local function synsaveinstance(...)
 	local SharedBinaryStrings = OPTIONS.SharedBinaryStrings
 	local DisableScripts = OPTIONS.DisableScripts
 	local RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis
+	local DisableLoadingGuis = OPTIONS.DisableLoadingGuis
+	local RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects
 
 	local ToSaveList, ldecompile, placename, elapse_t, SaveNotCreatableWillBeEnabled, RecoveredScripts, FlattenedInfo, ChangesMade
 
@@ -5700,6 +5713,92 @@ local function synsaveinstance(...)
 
 		local LoadingGuiKeywords = { "loading", "splash", "intro", "please wait", "pleasewait", "\216\170\216\173\217\133\217\138\217\132", "\216\167\217\206\216\170\216\184\216\167\216\177" }
 
+		local function forceInstanceProperty(instance, propertyName, value)
+			local instanceOverride = InstancesOverrides[instance]
+			if instanceOverride then
+				local overrideProps = instanceOverride.Properties
+				if not overrideProps then
+					overrideProps = {}
+					instanceOverride.Properties = overrideProps
+				end
+				overrideProps[propertyName] = value
+			else
+				InstancesOverrides[instance] = { Properties = { [propertyName] = value } }
+			end
+		end
+
+		local PlayerOwnerNames, PlayerOwnerIds = {}, {}
+		local function registerPlayerIdentity(player)
+			for _, candidate in ipairs({ player.Name, player.DisplayName }) do
+				if type(candidate) == "string" and candidate ~= "" then
+					PlayerOwnerNames[string.lower(candidate)] = true
+				end
+			end
+			local userId = tostring(player.UserId)
+			PlayerOwnerIds[userId] = true
+		end
+		pcall(function()
+			for _, player in ipairs(service.Players:GetPlayers()) do
+				registerPlayerIdentity(player)
+			end
+		end)
+
+		local function attributeMatchesPlayer(attributeValue)
+			local valueType = type(attributeValue)
+			if valueType == "string" then
+				if PlayerOwnerNames[string.lower(attributeValue)] or PlayerOwnerIds[attributeValue] then
+					return true
+				end
+				local digits = string.match(attributeValue, "%d+")
+				return digits ~= nil and PlayerOwnerIds[digits] == true
+			elseif valueType == "number" then
+				return PlayerOwnerIds[tostring(attributeValue)] == true
+			end
+			return false
+		end
+
+		local function nameLooksPlayerOwned(lowerName)
+			if PlayerOwnerNames[lowerName] then
+				return true
+			end
+			for playerName in PlayerOwnerNames do
+				if string.sub(lowerName, 1, #playerName) == playerName then
+					local nextByte = string.byte(lowerName, #playerName + 1)
+					if nextByte == 39 or nextByte == 95 or nextByte == 32 or nextByte == 45 or nextByte == 46 then
+						return true
+					end
+				end
+			end
+			return false
+		end
+
+		local function isPlayerOwned(instance)
+			local className = instance.ClassName
+			if className ~= "Model" and className ~= "Folder" and className ~= "Tool" then
+				return false
+			end
+			if nameLooksPlayerOwned(string.lower(instance.Name)) then
+				return true
+			end
+			local ok, attributes = pcall(instance.GetAttributes, instance)
+			if not ok or type(attributes) ~= "table" then
+				return false
+			end
+			for attributeName, attributeValue in pairs(attributes) do
+				local lowerName = string.lower(attributeName)
+				if
+					string.find(lowerName, "owner", 1, true)
+					or string.find(lowerName, "player", 1, true)
+					or string.find(lowerName, "user", 1, true)
+				then
+					if attributeMatchesPlayer(attributeValue) then
+						return true
+					end
+				end
+			end
+			return false
+		end
+
 		local function containsLoadingKeyword(text)
 			text = string.lower(text)
 			for _, keyword in ipairs(LoadingGuiKeywords) do
@@ -5743,22 +5842,19 @@ local function synsaveinstance(...)
 			yieldIfDue()
 
 			if typeof(instance) == "Instance" then
-				if RemoveLoadingGuis and instance:IsA("ScreenGui") and looksLikeLoadingGui(instance) then
+				if RemovePlayerOwnedObjects and isPlayerOwned(instance) then
 					return
 				end
 
-				if DisableScripts and instance:IsA("BaseScript") then
-					local scriptOverride = InstancesOverrides[instance]
-					if scriptOverride then
-						local overrideProps = scriptOverride.Properties
-						if not overrideProps then
-							overrideProps = {}
-							scriptOverride.Properties = overrideProps
-						end
-						overrideProps.Disabled = true
-					else
-						InstancesOverrides[instance] = { Properties = { Disabled = true } }
+				if (RemoveLoadingGuis or DisableLoadingGuis) and instance:IsA("ScreenGui") and looksLikeLoadingGui(instance) then
+					if RemoveLoadingGuis then
+						return
 					end
+					forceInstanceProperty(instance, "Enabled", false)
+				end
+
+				if DisableScripts and instance:IsA("BaseScript") then
+					forceInstanceProperty(instance, "Disabled", true)
 				end
 			end
 
@@ -7716,6 +7812,8 @@ local function synsaveinstance(...)
 				SharedBinaryStrings = OPTIONS.SharedBinaryStrings and true or false,
 				DisableScripts = OPTIONS.DisableScripts and true or false,
 				RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis and true or false,
+				DisableLoadingGuis = OPTIONS.DisableLoadingGuis and true or false,
+				RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects and true or false,
 			},
 		}
 
