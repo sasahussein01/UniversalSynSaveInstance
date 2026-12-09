@@ -1,5 +1,5 @@
 --[[
-	UniversalSynSaveInstance — Enhanced Loader (v2.0.6)
+	UniversalSynSaveInstance — Enhanced Loader (v2.0.7)
 	https://github.com/sasahussein01/UniversalSynSaveInstance
 
 	Loads the enhanced `saveinstance.luau` from the repository (with mirror
@@ -329,6 +329,7 @@ local Presets = {
 		DisableLoadingGuis = true,
 		RemovePlayerOwnedObjects = true,
 		PlayerGuiToStarterGui = true,
+		KeepGuiScriptsEnabled = true,
 		SaveCompilationErrors = true,
 		SaveAsAttributes = true,
 		SavePropsAsAttributesForNotCreatableFixes = true,
@@ -380,7 +381,7 @@ local function buildOptions(preset, overrides)
 end
 
 local LoaderAPI = {
-	version = "2.0.6-ultra",
+	version = "2.0.7-ultra",
 	origin = originOrError,
 	presets = Presets,
 	buildOptions = buildOptions,

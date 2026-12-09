@@ -83,6 +83,7 @@ local Options = {
 	-- نسخ الماب الأساسي: بدون أشياء/آثار لاعبين، وشاشة البداية تبقى مخفية
 	RemovePlayerOwnedObjects = true,
 	PlayerGuiToStarterGui = true, -- يحفظ واجهة اللاعب الحية (PlayerGui) تحت StarterGui الحقيقي فتظهر عند النشر
+	KeepGuiScriptsEnabled = true, -- يخلي سكربتات الواجهة (LocalScripts جوه الـ GUI) شغالة فالأزرار تشتغل
 	DisableLoadingGuis = true,
 	RemoveLoadingGuis = false,
 	RecoverScriptsFromAssets = true,

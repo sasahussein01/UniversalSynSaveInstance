@@ -4,7 +4,7 @@
 -- https://discord.gg/wx4ThpAsmw
 -- UniversalSynSaveInstance Enhanced Edition
 local TOOL_NAME = "UniversalSynSaveInstance"
-local TOOL_VERSION = "2.0.6-ultra"
+local TOOL_VERSION = "2.0.7-ultra"
 
 local function string_find(s, pattern, init)
 	return string.find(s, pattern, init, true)
@@ -3741,6 +3741,7 @@ end
 --- @field DisableLoadingGuis boolean -- Keep only real loading/splash [ScreenGui]s (name match, or a button-less static text overlay) but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Menus/HUDs with buttons are never hidden. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. ___Default:___ false
 --- @field RemovePlayerOwnedObjects boolean -- Copy the base map, not live player state: skip [Model]/[Folder]/[Tool] whose name matches a player, or whose `Owner`/`Player`/`User` attribute matches a player name or UserId, together with their children. Aliases: `RemovePlayerData`, `RemovePlayerTraces`. ___Default:___ false
 --- @field PlayerGuiToStarterGui boolean -- Also save the live `PlayerGui` children (runtime UI) as children of the real [StarterGui] service, so a published copy actually shows its menus/HUD. The `LocalPlayer` copy is kept. Aliases: `CopyPlayerGuiToStarterGui`, `MovePlayerGuiToStarterGui`, `RuntimeGuiToStarterGui`. ___Default:___ false
+--- @field KeepGuiScriptsEnabled boolean -- When `DisableScripts` is on, keep `LocalScript`s (and `Script`s with `RunContext = Client`) that live inside a GUI (`StarterGui`, `PlayerGui`, `ScreenGui`, ...) enabled so menus/HUD buttons still work. Scripts inside hidden loading overlays and everywhere else stay `Disabled = true`. Aliases: `EnableGuiScripts`, `GuiScriptsEnabled`, `KeepUiScriptsEnabled`. ___Default:___ false
 --- @field SaveAsAttributes boolean -- Properties Studio cannot save or load (`CanSave`/`CanLoad = false`, e.g. hidden/non-scriptable ones) are stored as instance attributes prefixed `__NotSaveable_` instead of being dropped. Aliases: `SaveAttributes`, `SaveAsAttrs`. ___Default:___ false
 --- @field SavePropsAsAttributesForNotCreatableFixes boolean -- Same idea for objects remapped by `NotCreatableFixes`: their original-class properties are stored as attributes prefixed `__NotCreatableFix_`. Alias: `SaveNotCreatablePropsAsAttributes`. ___Default:___ false
 --- @field SaveCompilationErrors boolean -- If `getscriptbytecode` shows the script failed to compile, put the compiler error text in `Source` instead of decompiling a broken script. ___Default:___ true
@@ -4003,6 +4004,7 @@ local function synsaveinstance(...)
 		DisableLoadingGuis = false, -- Enhanced: keep loading ScreenGuis but save them with Enabled = false
 		RemovePlayerOwnedObjects = false, -- Enhanced: skip player-owned map objects (player-named folders/models, Owner attributes)
 		PlayerGuiToStarterGui = false, -- Enhanced: mirror runtime PlayerGui UI under the real StarterGui (publish-ready maps show their menus)
+		KeepGuiScriptsEnabled = false, -- Enhanced: keep client scripts inside GUIs enabled so buttons work; all other scripts stay Disabled
 		DeepScan = false,
 		Manifest = false,
 		VerboseLog = false,
@@ -4134,6 +4136,9 @@ local function synsaveinstance(...)
 			CopyPlayerGuiToStarterGui = "PlayerGuiToStarterGui",
 			MovePlayerGuiToStarterGui = "PlayerGuiToStarterGui",
 			RuntimeGuiToStarterGui = "PlayerGuiToStarterGui",
+			EnableGuiScripts = "KeepGuiScriptsEnabled",
+			GuiScriptsEnabled = "KeepGuiScriptsEnabled",
+			KeepUiScriptsEnabled = "KeepGuiScriptsEnabled",
 			RemovePlayerTraces = "RemovePlayerOwnedObjects",
 			Quality = "Preset",
 			CaptureMode = "Preset",
@@ -4435,6 +4440,7 @@ local function synsaveinstance(...)
 				DisableLoadingGuis = true,
 				RemovePlayerOwnedObjects = true,
 				PlayerGuiToStarterGui = true,
+				KeepGuiScriptsEnabled = true,
 				ReadMe = true,
 				Manifest = true,
 				VerifyOutput = true,
@@ -4713,6 +4719,7 @@ local function synsaveinstance(...)
 
 	local SharedBinaryStrings = OPTIONS.SharedBinaryStrings
 	local DisableScripts = OPTIONS.DisableScripts
+	local KeepGuiScriptsEnabled = OPTIONS.KeepGuiScriptsEnabled
 	local RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis
 	local DisableLoadingGuis = OPTIONS.DisableLoadingGuis
 	local RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects
@@ -5986,6 +5993,7 @@ local function synsaveinstance(...)
 		end
 
 		local deferred = {}
+		local LoadingGuiMarked = {}
 
 		local function recur(instance, parent, ldIgnore, depth, anchor)
 			if entries[instance] then
@@ -6004,10 +6012,38 @@ local function synsaveinstance(...)
 						return
 					end
 					forceInstanceProperty(instance, "Enabled", false)
+					LoadingGuiMarked[instance] = true
 				end
 
 				if DisableScripts and instance:IsA("BaseScript") then
-					forceInstanceProperty(instance, "Disabled", true)
+					local keepEnabled = false
+					if KeepGuiScriptsEnabled then
+						local isClient = instance:IsA("LocalScript")
+						if not isClient then
+							local okContext, runContext = pcall(function()
+								return instance.RunContext
+							end)
+							isClient = okContext and runContext == Enum.RunContext.Client
+						end
+						if isClient then
+							-- Walk live ancestors: GUI-local client scripts run the menus/HUD,
+							-- so keep them; anything inside a hidden loading overlay stays off.
+							local node = instance.Parent
+							while node do
+								if LoadingGuiMarked[node] then
+									break
+								end
+								if node:IsA("BasePlayerGui") or node:IsA("StarterGui") or node:IsA("CoreGui") or node:IsA("LayerCollector") then
+									keepEnabled = true
+									break
+								end
+								node = node.Parent
+							end
+						end
+					end
+					if not keepEnabled then
+						forceInstanceProperty(instance, "Disabled", true)
+					end
 				end
 			end
 
@@ -6778,11 +6814,21 @@ local function synsaveinstance(...)
 				local PlayerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
 				local StarterGui = service.StarterGui
 				if PlayerGui and StarterGui then
+					-- Templates and their runtime clones share a name + class. Keep the
+					-- runtime copy (current state) and drop the stale template, otherwise
+					-- publishing spawns every screen twice.
+					local runtimeKeys = {}
+					local runtimeChildren = PlayerGui:GetChildren()
+					for _, child in ipairs(runtimeChildren) do
+						runtimeKeys[child.Name .. "\0" .. child.ClassName] = true
+					end
 					local children = {}
 					for _, child in ipairs(StarterGui:GetChildren()) do
-						children[#children + 1] = child
+						if not runtimeKeys[child.Name .. "\0" .. child.ClassName] then
+							children[#children + 1] = child
+						end
 					end
-					for _, child in ipairs(PlayerGui:GetChildren()) do
+					for _, child in ipairs(runtimeChildren) do
 						children[#children + 1] = child
 					end
 					local existing = InstancesOverrides[StarterGui]
@@ -8063,6 +8109,7 @@ local function synsaveinstance(...)
 				DisableLoadingGuis = OPTIONS.DisableLoadingGuis and true or false,
 				RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects and true or false,
 				PlayerGuiToStarterGui = OPTIONS.PlayerGuiToStarterGui and true or false,
+				KeepGuiScriptsEnabled = OPTIONS.KeepGuiScriptsEnabled and true or false,
 			},
 		}
 
