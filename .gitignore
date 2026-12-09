@@ -1,0 +1,8 @@
+ussi_cache/
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.manifest.json
+.DS_Store
+Thumbs.db
