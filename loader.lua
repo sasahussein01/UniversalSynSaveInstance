@@ -1,5 +1,5 @@
 --[[
-	UniversalSynSaveInstance — Enhanced Loader (v2.0.0)
+	UniversalSynSaveInstance — Enhanced Loader (v2.0.2)
 	https://github.com/sasahussein01/UniversalSynSaveInstance
 
 	Loads the enhanced `saveinstance.luau` from the repository (with mirror
@@ -56,7 +56,7 @@ end
 local function joinURL(base, name)
 	base = tostring(base)
 	if string.sub(base, -1) ~= "/" then
-		base ..= "/"
+		base = base .. "/"
 	end
 	return base .. name
 end
@@ -235,23 +235,25 @@ local Presets = {
 	scripts = {
 		mode = "scripts",
 		Decompile = true,
-		IsolatePlayers = true,
+		IsolateLocalPlayer = true,
 	},
 	full = {
+		mode = "full",
 		NilInstances = true,
 		SaveNotCreatable = true,
-		IsolatePlayers = true,
+		IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+		IsolateLocalPlayer = true,
 		IsolateStarterPlayer = true,
-		SavePlayerCharacters = true,
 		Decompile = true,
 		Manifest = true,
 	},
 	ultra = {
+		mode = "full",
 		NilInstances = true,
 		SaveNotCreatable = true,
-		IsolatePlayers = true,
+		IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+		IsolateLocalPlayer = true,
 		IsolateStarterPlayer = true,
-		SavePlayerCharacters = true,
 		DeepScan = true,
 		IgnoreDefaultProperties = false,
 		IgnoreSpecialProperties = false,
@@ -261,13 +263,14 @@ local Presets = {
 	},
 	compatible = {
 		-- Official XML output: opens in Studio and in third-party readers.
+		mode = "full",
 		Binary = false,
 		CompressionMode = false,
 		NilInstances = true,
 		SaveNotCreatable = true,
-		IsolatePlayers = true,
+		IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+		IsolateLocalPlayer = true,
 		IsolateStarterPlayer = true,
-		SavePlayerCharacters = true,
 		DeepScan = true,
 		IgnoreDefaultProperties = false,
 		IgnoreSpecialProperties = false,
@@ -275,10 +278,49 @@ local Presets = {
 		Manifest = true,
 		Decompile = true,
 	},
+	map = {
+		-- Literal map clone: whole game, official XML, every script, no players/characters.
+		mode = "full",
+		Binary = false,
+		CompressionMode = false,
+		NilInstances = true,
+		SaveNotCreatable = true,
+		IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+		IsolateLocalPlayer = true,
+		IsolateStarterPlayer = true,
+		SavePlayerCharacters = false,
+		DeepScan = true,
+		IgnoreDefaultProperties = false,
+		IgnoreSpecialProperties = false,
+		DecompileIgnore = {},
+		Decompile = true,
+		DecompileTimeout = 60,
+		BytecodeTimeout = 10,
+		SaveBytecode = true,
+		ReadMe = true,
+		Manifest = true,
+		VerifyOutput = true,
+	},
+}
+
+local PresetAliases = {
+	max = "ultra",
+	maximum = "ultra",
+	everything = "ultra",
+	balanced = "full",
+	default = "full",
+	safe = "compatible",
+	xml = "compatible",
+	exact = "map",
+	literal = "map",
+	clone = "map",
 }
 
 local function buildOptions(preset, overrides)
 	local result = {}
+	if type(preset) == "string" then
+		preset = PresetAliases[string.lower(preset)] or string.lower(preset)
+	end
 	local base = Presets[preset or "full"]
 	if base then
 		for key, value in pairs(base) do
@@ -294,12 +336,12 @@ local function buildOptions(preset, overrides)
 end
 
 local LoaderAPI = {
-	version = "2.0.1-ultra",
+	version = "2.0.2-ultra",
 	origin = originOrError,
 	presets = Presets,
 	buildOptions = buildOptions,
 	run = function(options)
-		return synsaveinstance(options or buildOptions("compatible"))
+		return synsaveinstance(options or buildOptions("map"))
 	end,
 }
 
@@ -309,20 +351,25 @@ env.USSI_Loader = LoaderAPI
 -- ---------------------------------------------------------------------------
 -- Save settings (Enhanced Edition defaults)
 -- ---------------------------------------------------------------------------
--- `compatible` = official XML, maximum fidelity. Use "ultra" for smaller
--- binary output when you only open the file in official Roblox Studio.
-local Options = buildOptions("compatible", {
+-- `map` = literal map clone: whole game, official XML, every script, no
+-- players/characters. Use "ultra" for smaller rbxl (official Studio only).
+local Options = buildOptions("map", {
 	-- Output
 	Binary = false, -- XML opens everywhere (Rustudio, Rojo, ...); set true with Preset="ultra" for rbxl
 	CompressionMode = false, -- XML is not compressed; ignored for XML
-	CompressionLevel = 9,
 	FilePath = false, -- set e.g. "MyPlace.rbxlx" to force a name
 	Manifest = true, -- writes <file>.manifest.json beside the save
 
-	-- Scripts
+	-- Scripts: capture everything, no class ignored, long timeouts
 	Decompile = true,
-	DecompileTimeout = 15,
+	DecompileIgnore = {},
+	DecompileTimeout = 60,
+	BytecodeTimeout = 10,
 	SaveBytecode = true,
+
+	-- Players: never save characters or player objects
+	RemovePlayerCharacters = true,
+	IsolatePlayers = false,
 
 	-- Experience
 	ShowStatus = true,
@@ -341,5 +388,5 @@ local Options = buildOptions("compatible", {
 	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 })
 
-log(("starting save (preset=compatible, origin=%s)"):format(tostring(originOrError)))
+log(("starting save (preset=map, origin=%s)"):format(tostring(originOrError)))
 synsaveinstance(Options)

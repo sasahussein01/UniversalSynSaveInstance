@@ -63,18 +63,24 @@ print("[USSI] core loaded from " .. tostring(origin))
 local synsaveinstance = fn()
 
 local Options = {
-	-- نسخة كاملة ومتوافقة: XML رسمي يفتح في Studio وRustudio وكل قارئ
-	Preset = "compatible", -- "compatible" | "ultra" (rbxl أصغر، لـ Studio الرسمي) | "full" | "scripts" | "minimal"
+	-- نسخة الماب الحرفية: كل اللعبة، XML رسمي، كل السكربتات، بدون لاعبين/شخصيات
+	Preset = "map", -- "map" (حرفي) | "ultra" (rbxl أصغر، لـ Studio الرسمي فقط) | "compatible" | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
 	-- الإخراج (XML رسمي غير مضغوط = أعلى توافق)
 	Binary = false,
 	CompressionMode = false,
 
-	-- السكربتات
+	-- السكربتات: جلب الكل بدون استثناء، بمهل أطول
 	Decompile = true,
-	DecompileTimeout = 15,
+	DecompileIgnore = {},
+	DecompileTimeout = 60,
+	BytecodeTimeout = 10,
 	SaveBytecode = true,
+
+	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلاقاً
+	RemovePlayerCharacters = true,
+	IsolatePlayers = false,
 
 	-- الواجهة والثبات
 	ShowStatus = true,
@@ -90,5 +96,5 @@ local Options = {
 	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 }
 
-notify("USSI", "Saving... (compatible preset)")
+notify("USSI", "Saving full map... (map preset)")
 synsaveinstance(Options)

@@ -4,7 +4,7 @@
 -- https://discord.gg/wx4ThpAsmw
 -- UniversalSynSaveInstance Enhanced Edition
 local TOOL_NAME = "UniversalSynSaveInstance"
-local TOOL_VERSION = "2.0.1-ultra"
+local TOOL_VERSION = "2.0.2-ultra"
 
 local function string_find(s, pattern, init)
 	return string.find(s, pattern, init, true)
@@ -3760,7 +3760,7 @@ end
 --- @field RemovePackageLinks boolean -- Skip [PackageLink] objects so Roblox Studio does not prompt about or lock linked packages. You can also set `PreservePackageLinks = false` (inverse alias). ___Default:___ false
 --- @field RepairCameraType boolean -- Place exports only: change `workspace.CurrentCamera.CameraType` to `Custom` when it is another type (such as `Scriptable`) so the camera is not stuck in Roblox Studio. You can also set `PreserveCameraType = false` (inverse alias). ___Default:___ false
 --- @field ShutdownWhenDone boolean -- Close the game after a successful save. ___Default:___ false
---- @field Preset string | false -- **Enhanced Edition:** apply a capture preset before your explicit options (explicit options always win). `minimal` (fastest), `scripts` (scripts only), `full` (everything practical), `ultra` (maximum fidelity binary), `compatible` (official XML with maximum fidelity; opens in Studio and third-party readers like Rustudio/Rojo). Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`, `safe`/`xml` = `compatible`. ___Default:___ false
+--- @field Preset string | false -- **Enhanced Edition:** apply a capture preset before your explicit options (explicit options always win). `minimal` (fastest), `scripts` (scripts only), `full` (whole game, practical), `ultra` (maximum fidelity binary), `compatible` (maximum fidelity official XML; opens in Studio and third-party readers like Rustudio/Rojo), `map` (literal map clone: whole game, every script decompiled with long timeouts, all default properties kept, players and player characters excluded). Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`, `safe`/`xml` = `compatible`, `exact`/`literal`/`clone` = `map`. ___Default:___ false
 --- @field DeepScan boolean -- **Enhanced Edition:** turn on `NilInstances`, `SaveNotCreatable` and `IsolateStarterPlayer`, and stop skipping hidden properties. ___Default:___ false
 --- @field Manifest boolean -- **Enhanced Edition:** after a successful file save, write `<file>.manifest.json` next to it with size, timing, place info, counts and effective capture options. ___Default:___ false
 --- @field OnProgress ((info: {stage: string, fraction: number?, bytes: number, detail: string?, elapsed: number}) -> ()) | false -- **Enhanced Edition:** called on progress events (`start`, `serializing`, `writing`, `manifest`, `done`, `error`). Invoked inside `pcall`, so a failing callback never breaks the save. ___Default:___ false
@@ -4281,20 +4281,22 @@ local function synsaveinstance(...)
 				IsolatePlayers = true,
 			},
 			full = {
+				mode = "full",
 				NilInstances = true,
 				SaveNotCreatable = true,
-				IsolatePlayers = true,
+				IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+				IsolateLocalPlayer = true,
 				IsolateStarterPlayer = true,
-				SavePlayerCharacters = true,
 				Decompile = true,
 				Manifest = true,
 			},
 			ultra = {
+				mode = "full",
 				NilInstances = true,
 				SaveNotCreatable = true,
-				IsolatePlayers = true,
+				IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+				IsolateLocalPlayer = true,
 				IsolateStarterPlayer = true,
-				SavePlayerCharacters = true,
 				DeepScan = true,
 				IgnoreDefaultProperties = false,
 				IgnoreSpecialProperties = false,
@@ -4304,19 +4306,43 @@ local function synsaveinstance(...)
 			},
 			compatible = {
 				-- Official XML output: opens in Studio and third-party readers (Rustudio, Rojo, ...)
+				mode = "full",
 				Binary = false,
 				CompressionMode = false,
 				NilInstances = true,
 				SaveNotCreatable = true,
-				IsolatePlayers = true,
+				IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+				IsolateLocalPlayer = true,
 				IsolateStarterPlayer = true,
-				SavePlayerCharacters = true,
 				DeepScan = true,
 				IgnoreDefaultProperties = false,
 				IgnoreSpecialProperties = false,
 				SaveBytecode = true,
 				Manifest = true,
 				Decompile = true,
+			},
+			map = {
+				-- Literal map clone: whole game, official XML, every script, no players/characters
+				mode = "full",
+				Binary = false,
+				CompressionMode = false,
+				NilInstances = true,
+				SaveNotCreatable = true,
+				IgnoreList = { "CoreGui", "CorePackages", Packages = false, Player = true },
+				IsolateLocalPlayer = true,
+				IsolateStarterPlayer = true,
+				SavePlayerCharacters = false,
+				DeepScan = true,
+				IgnoreDefaultProperties = false,
+				IgnoreSpecialProperties = false,
+				DecompileIgnore = {},
+				Decompile = true,
+				DecompileTimeout = 60,
+				BytecodeTimeout = 10,
+				SaveBytecode = true,
+				ReadMe = true,
+				Manifest = true,
+				VerifyOutput = true,
 			},
 		}
 		local PRESET_ALIASES = {
@@ -4327,6 +4353,9 @@ local function synsaveinstance(...)
 			default = "full",
 			safe = "compatible",
 			xml = "compatible",
+			exact = "map",
+			literal = "map",
+			clone = "map",
 		}
 
 		local presetName = OPTIONS.Preset

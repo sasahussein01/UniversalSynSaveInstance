@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>v2.0.1-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
+  <code>v2.0.2-ultra</code> · based on <a href="https://github.com/luau/UniversalSynSaveInstance">luau/UniversalSynSaveInstance</a> (AGPL-3.0)
 </p>
 
 > [!IMPORTANT]
@@ -28,7 +28,7 @@ The loader:
 1. fetches the latest `saveinstance.luau` from this repo (jsDelivr + original Codeberg mirrors as fallback),
 2. retries with backoff and falls back to the last cached build when networking fails,
 3. keeps a rotating archive of recent builds in `ussi_cache/archive/`,
-4. starts a **`compatible` (official XML)** preset save bundled with a JSON manifest.
+4. starts a **`map` (literal full map, official XML)** preset save bundled with a JSON manifest.
 
 ## Executor script (copy & run)
 
@@ -101,18 +101,24 @@ print("[USSI] core loaded from " .. tostring(origin))
 local synsaveinstance = fn()
 
 local Options = {
-	-- نسخة كاملة ومتوافقة: XML رسمي يفتح في Studio وRustudio وكل قارئ
-	Preset = "compatible", -- "compatible" | "ultra" (rbxl أصغر، لـ Studio الرسمي) | "full" | "scripts" | "minimal"
+	-- نسخة الماب الحرفية: كل اللعبة، XML رسمي، كل السكربتات، بدون لاعبين/شخصيات
+	Preset = "map", -- "map" (حرفي) | "ultra" (rbxl أصغر، لـ Studio الرسمي فقط) | "compatible" | "full" | "scripts" | "minimal"
 	Manifest = true, -- يكتب <الملف>.manifest.json بجانب الحفظ
 
 	-- الإخراج (XML رسمي غير مضغوط = أعلى توافق)
 	Binary = false,
 	CompressionMode = false,
 
-	-- السكربتات
+	-- السكربتات: جلب الكل بدون استثناء، بمهل أطول
 	Decompile = true,
-	DecompileTimeout = 15,
+	DecompileIgnore = {},
+	DecompileTimeout = 60,
+	BytecodeTimeout = 10,
 	SaveBytecode = true,
+
+	-- اللاعبون: لا شخصيات ولا كائنات لاعبين مطلاقاً
+	RemovePlayerCharacters = true,
+	IsolatePlayers = false,
 
 	-- الواجهة والثبات
 	ShowStatus = true,
@@ -128,7 +134,7 @@ local Options = {
 	-- OnProgress = function(info) print(info.stage, info.fraction, info.rate, info.eta) end,
 }
 
-notify("USSI", "Saving... (compatible preset)")
+notify("USSI", "Saving full map... (map preset)")
 synsaveinstance(Options)
 ```
 
@@ -150,7 +156,7 @@ synsaveinstance({
 
 | Feature | Option | Description |
 | --- | --- | --- |
-| Capture presets | `Preset` | `minimal` · `scripts` · `full` · `ultra`. Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`. Explicit options always override the preset. |
+| Capture presets | `Preset` | `minimal` · `scripts` · `full` · `ultra` · `compatible` · `map`. Aliases: `max`/`maximum`/`everything` = `ultra`, `balanced`/`default` = `full`, `safe`/`xml` = `compatible`, `exact`/`literal`/`clone` = `map`. Explicit options always override the preset. |
 | Deep scan | `DeepScan` | Enables `NilInstances`, `SaveNotCreatable`, `IsolateStarterPlayer` and stops skipping hidden properties. |
 | JSON manifest | `Manifest` | Writes `<file>.manifest.json` with size, timing, place/job info, script recovery counts and the effective capture options. |
 | Live progress | `OnProgress` | Callback receiving `{stage, fraction, bytes, detail, elapsed}` events: `start`, `serializing`, `writing`, `manifest`, `done`, `error`. Always invoked through `pcall`. |
@@ -168,12 +174,17 @@ Everything from the original API keeps working: modes, decompilation, bytecode e
 | --- | --- |
 | `minimal` | Binary, no decompile, no README. Fast structural dump. |
 | `scripts` | Scripts-only traversal with player isolation — ideal for source archives. |
-| `full` | Practical full capture: nil instances, not-creatable classes, players, characters, starter player isolation, decompile + manifest. |
-| `ultra` | Maximum-fidelity **binary**: everything in `full` plus deep scan, hidden properties kept, bytecode embedding. |
+| `full` | Practical full capture: every service under `game`, nil instances, not-creatable classes, local-player scripts + GUI, starter player isolation, decompile + manifest. No player objects, no characters. |
+| `ultra` | Maximum-fidelity **binary** (`.rbxl`): everything in `full` plus deep scan, hidden properties kept, bytecode embedding. Official Studio only. |
 | `compatible` | Maximum-fidelity **official XML** (`.rbxlx`): opens in Roblox Studio **and** third-party readers (Rustudio, Rojo, rbx-dom). Larger files, zero format risk. |
+| `map` | **Literal map clone** (default): `compatible` + `mode="full"`, source for every script (`DecompileIgnore = {}`, 60 s decompile / 10 s bytecode timeouts), bytecode fallback, README + manifest + output verify. Never saves player objects or characters. Aliases: `exact`, `literal`, `clone`. |
 
 > `ultra` on a large place can be memory-hungry. Set `MaxInstances` as a safety valve, or drop to `full`.
-> Opening in a third-party editor (e.g. **Rustudio**)? Use `compatible`. The loader does by default.
+> Third-party editor (e.g. **Rustudio**), or a publish-ready literal copy? Use `map`. The loader does by default.
+> Player characters and `Player` objects are never captured by `map`/`compatible`/`full`/`ultra`
+> (`SavePlayerCharacters = false`, `Player` ignored) while local-player scripts and PlayerGui are kept.
+> Scripts that only ever exist on the server are impossible to copy from a client executor;
+> every script the client can see is recovered as source, with bytecode fallback.
 > Avoid `SharedBinaryStrings = true`: it is a non-official encoding and third-party readers reject it with
 > `Type mismatch ... should be SharedString`. Official Studio opens it; `compatible` does not need it.
 
@@ -205,7 +216,7 @@ Sample manifest:
 ```json
 {
   "tool": "UniversalSynSaveInstance",
-  "version": "2.0.0-ultra",
+  "version": "2.0.2-ultra",
   "file": "place MyGame.rbxl",
   "bytes": 41234567,
   "elapsedSeconds": 18.204,

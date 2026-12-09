@@ -7,7 +7,7 @@ optional; defaults below match the Enhanced Edition.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `Preset` | string \| false | false | Applies a capture preset before explicit options. Values: `minimal`, `scripts`, `full`, `ultra` (max-fidelity binary), `compatible` (max-fidelity official XML, opens in third-party readers). Aliases: `max`/`maximum`/`everything` → `ultra`; `balanced`/`default` → `full`; `safe`/`xml` → `compatible`. |
+| `Preset` | string \| false | false | Applies a capture preset before explicit options. Values: `minimal`, `scripts`, `full`, `ultra` (max-fidelity binary), `compatible` (max-fidelity official XML, opens in third-party readers), `map` (literal full-map clone: whole game, official XML, every script recovered, no players/characters, README + manifest + verify). Aliases: `max`/`maximum`/`everything` → `ultra`; `balanced`/`default` → `full`; `safe`/`xml` → `compatible`; `exact`/`literal`/`clone` → `map`. |
 | `DeepScan` | boolean | false | Enables `NilInstances`, `SaveNotCreatable`, `IsolateStarterPlayer` and keeps hidden properties (`IgnoreSpecialProperties = false`). |
 | `Manifest` | boolean | false | Writes `<output>.manifest.json` next to the saved file (file saves only). |
 | `VerifyOutput` | boolean | true | After writing, compares the file size with produced bytes via `getfilesize` and warns on mismatch. |
