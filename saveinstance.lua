@@ -4,7 +4,7 @@
 -- https://discord.gg/wx4ThpAsmw
 -- UniversalSynSaveInstance Enhanced Edition
 local TOOL_NAME = "UniversalSynSaveInstance"
-local TOOL_VERSION = "2.0.5-ultra"
+local TOOL_VERSION = "2.0.6-ultra"
 
 local function string_find(s, pattern, init)
 	return string.find(s, pattern, init, true)
@@ -3721,9 +3721,10 @@ end
 --- @field SafeMode boolean -- Disconnect the LocalPlayer from the game when saving starts. This turns on `KillAllScripts` and `BoostFPS` unless you set them yourself. **HIGHLY RECOMMENDED.** ___Default:___ false
 --- @field KillAllScripts boolean -- Close or disable other running scripts before saving. `SafeMode` turns this on. Some games stop responding to input after this. That is normal. **HIGHLY RECOMMENDED.** ___Default:___ false
 --- @field DisableScripts boolean -- Save every [Script]/[LocalScript] with `Disabled = true` while keeping its recovered `Source`. A published copy then has no running logic, so the game's own loading scripts cannot hang forever. ___Default:___ false
---- @field RemoveLoadingGuis boolean -- Skip [ScreenGui]s that look like loading/splash screens: name or any child text contains `loading`, `splash`, `intro`, `please wait` or Arabic loading words. ___Default:___ false
---- @field DisableLoadingGuis boolean -- Keep loading/splash [ScreenGui]s exactly as captured but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. ___Default:___ false
+--- @field RemoveLoadingGuis boolean -- Skip [ScreenGui]s that look like loading/splash screens: name, or (for button-less overlays) visible text, contains `loading`, `splash`, `please wait` or Arabic loading words. ___Default:___ false
+--- @field DisableLoadingGuis boolean -- Keep only real loading/splash [ScreenGui]s (name match, or a button-less static text overlay) but save them with `Enabled = false`, so they exist in the file yet cannot cover a published place. Menus/HUDs with buttons are never hidden. Aliases: `HideLoadingScreens`, `DisableLoadingScreens`. ___Default:___ false
 --- @field RemovePlayerOwnedObjects boolean -- Copy the base map, not live player state: skip [Model]/[Folder]/[Tool] whose name matches a player, or whose `Owner`/`Player`/`User` attribute matches a player name or UserId, together with their children. Aliases: `RemovePlayerData`, `RemovePlayerTraces`. ___Default:___ false
+--- @field PlayerGuiToStarterGui boolean -- Also save the live `PlayerGui` children (runtime UI) as children of the real [StarterGui] service, so a published copy actually shows its menus/HUD. The `LocalPlayer` copy is kept. Aliases: `CopyPlayerGuiToStarterGui`, `MovePlayerGuiToStarterGui`, `RuntimeGuiToStarterGui`. ___Default:___ false
 --- @field SaveAsAttributes boolean -- Properties Studio cannot save or load (`CanSave`/`CanLoad = false`, e.g. hidden/non-scriptable ones) are stored as instance attributes prefixed `__NotSaveable_` instead of being dropped. Aliases: `SaveAttributes`, `SaveAsAttrs`. ___Default:___ false
 --- @field SavePropsAsAttributesForNotCreatableFixes boolean -- Same idea for objects remapped by `NotCreatableFixes`: their original-class properties are stored as attributes prefixed `__NotCreatableFix_`. Alias: `SaveNotCreatablePropsAsAttributes`. ___Default:___ false
 --- @field SaveCompilationErrors boolean -- If `getscriptbytecode` shows the script failed to compile, put the compiler error text in `Source` instead of decompiling a broken script. ___Default:___ true
@@ -3976,6 +3977,7 @@ local function synsaveinstance(...)
 		RemoveLoadingGuis = false, -- Enhanced: drop loading/splash ScreenGuis
 		DisableLoadingGuis = false, -- Enhanced: keep loading ScreenGuis but save them with Enabled = false
 		RemovePlayerOwnedObjects = false, -- Enhanced: skip player-owned map objects (player-named folders/models, Owner attributes)
+		PlayerGuiToStarterGui = false, -- Enhanced: mirror runtime PlayerGui UI under the real StarterGui (publish-ready maps show their menus)
 		DeepScan = false,
 		Manifest = false,
 		VerboseLog = false,
@@ -4099,6 +4101,9 @@ local function synsaveinstance(...)
 			HideLoadingScreens = "DisableLoadingGuis",
 			DisableLoadingScreens = "DisableLoadingGuis",
 			RemovePlayerData = "RemovePlayerOwnedObjects",
+			CopyPlayerGuiToStarterGui = "PlayerGuiToStarterGui",
+			MovePlayerGuiToStarterGui = "PlayerGuiToStarterGui",
+			RuntimeGuiToStarterGui = "PlayerGuiToStarterGui",
 			RemovePlayerTraces = "RemovePlayerOwnedObjects",
 			Quality = "Preset",
 			CaptureMode = "Preset",
@@ -4403,6 +4408,7 @@ local function synsaveinstance(...)
 				DisableScripts = true,
 				DisableLoadingGuis = true,
 				RemovePlayerOwnedObjects = true,
+				PlayerGuiToStarterGui = true,
 				ReadMe = true,
 				Manifest = true,
 				VerifyOutput = true,
@@ -5200,7 +5206,9 @@ local function synsaveinstance(...)
 			end
 
 			local ok, result = run_with_loading("Decompiling " .. script.Name, true, nil, decomp, script)
-			if not result then
+			-- Empty string is truthy in Lua: treat blank decompiler output as failure
+			-- so Source is never written empty (shows as an empty script in Studio).
+			if result == nil or result == "" then
 				ok, result = false, "Empty Output"
 			end
 
@@ -5344,7 +5352,7 @@ local function synsaveinstance(...)
 				value = recoveredSource
 				recoveredSource = nil -- Emitted as the executable source instead of a comment block
 			else
-				value = "-- [FilteringEnabled] Server Scripts are IMPOSSIBLE to save" -- TODO: Could be not just server scripts in the future
+				value = "-- [USSI] Server-side script: its source is never sent to clients, so it cannot be copied.\n-- Only client scripts (LocalScript, or Script with RunContext = Client) can be recovered."
 			end
 		else
 			value = ldecompile(instance)
@@ -5782,7 +5790,7 @@ local function synsaveinstance(...)
 			return refs[handle:Get()]
 		end
 
-		local LoadingGuiKeywords = { "loading", "splash", "intro", "please wait", "pleasewait", "\216\170\216\173\217\133\217\138\217\132", "\216\167\217\206\216\170\216\184\216\167\216\177" }
+		local LoadingGuiKeywords = { "loading", "splash", "please wait", "pleasewait", "\216\170\216\173\217\133\217\138\217\132", "\216\167\217\206\216\170\216\184\216\167\216\177" }
 
 		local function forceInstanceProperty(instance, propertyName, value)
 			local instanceOverride = InstancesOverrides[instance]
@@ -5884,23 +5892,36 @@ local function synsaveinstance(...)
 			if containsLoadingKeyword(gui.Name) then
 				return true
 			end
+			-- Text-based detection only for static overlays: any button, text box or
+			-- scrolling frame means this is real UI (menu, HUD, shop), never hidden.
+			local parent = gui.Parent
+			local inGuiContainer = false
+			if parent then
+				inGuiContainer = parent:IsA("BasePlayerGui") or parent:IsA("CoreGui") or parent:IsA("StarterGui")
+			end
+			if not inGuiContainer then
+				return false
+			end
 			local ok, descendants = pcall(function()
 				return gui:GetDescendants()
 			end)
 			if not ok then
 				return false
 			end
+			local hasLoadingText = false
 			for _, descendant in ipairs(descendants) do
-				if descendant:IsA("TextLabel") or descendant:IsA("TextButton") or descendant:IsA("TextBox") then
+				if descendant:IsA("GuiButton") or descendant:IsA("TextBox") or descendant:IsA("ScrollingFrame") then
+					return false
+				elseif descendant:IsA("TextLabel") then
 					local okText, text = pcall(function()
 						return descendant.Text
 					end)
 					if okText and type(text) == "string" and text ~= "" and containsLoadingKeyword(text) then
-						return true
+						hasLoadingText = true
 					end
 				end
 			end
-			return false
+			return hasLoadingText
 		end
 
 		local deferred = {}
@@ -6724,6 +6745,29 @@ local function synsaveinstance(...)
 					end
 				end
 			end
+		end
+
+		if OPTIONS.PlayerGuiToStarterGui then
+			pcall(function()
+				local LocalPlayer = service.Players.LocalPlayer
+				local PlayerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+				local StarterGui = service.StarterGui
+				if PlayerGui and StarterGui then
+					local children = {}
+					for _, child in ipairs(StarterGui:GetChildren()) do
+						children[#children + 1] = child
+					end
+					for _, child in ipairs(PlayerGui:GetChildren()) do
+						children[#children + 1] = child
+					end
+					local existing = InstancesOverrides[StarterGui]
+					if existing then
+						existing.__Children = children
+					else
+						InstancesOverrides[StarterGui] = { __Children = children }
+					end
+				end
+			end)
 		end
 
 		if IsolateStarterPlayer then
@@ -7970,6 +8014,7 @@ local function synsaveinstance(...)
 				RemoveLoadingGuis = OPTIONS.RemoveLoadingGuis and true or false,
 				DisableLoadingGuis = OPTIONS.DisableLoadingGuis and true or false,
 				RemovePlayerOwnedObjects = OPTIONS.RemovePlayerOwnedObjects and true or false,
+				PlayerGuiToStarterGui = OPTIONS.PlayerGuiToStarterGui and true or false,
 			},
 		}
 
